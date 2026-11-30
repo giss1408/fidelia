@@ -103,7 +103,9 @@ class _UpdateGateState extends State<UpdateGate> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_config.requiresUpdate(widget.buildNumber)) return RemoteConfigScope(config: _config, child: widget.child);
+    if (!_config.requiresUpdate(widget.buildNumber)) {
+      return RemoteConfigScope(config: _config, child: widget.child);
+    }
     final url = _config.updateUrl;
     return MaterialApp(
       debugShowCheckedModeBanner: false,
