@@ -8,6 +8,7 @@ import '../core/layaway_api.dart';
 import '../core/model/money.dart';
 import '../core/model/sale.dart';
 import '../core/providers.dart';
+import '../core/remote_config.dart';
 import '../l10n/strings.dart';
 import '../ui/money_text.dart';
 import '../ui/theme.dart';
@@ -170,6 +171,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
+    final remote = RemoteConfigScope.of(context);
     final session = ref.watch(sessionProvider);
     final username = session.username;
     final name = username == null || username.isEmpty ? null : '${username[0].toUpperCase()}${username.substring(1)}';
@@ -257,33 +259,37 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           onTap: _openRecordSale,
                         ),
                       ),
-                      const SizedBox(width: 12),
-                      // Getting paid by QR: the other way a sale reaches the
-                      // books, confirmed by the wallet rather than typed.
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.qr_code_2_rounded,
-                          label: Strings.collect,
-                          color: Colors.white,
-                          background: FideliaColors.green,
-                          onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'collect_payment'), builder: (_) => const CollectPaymentScreen())),
+                      if (remote.isEnabled('collect_payment')) ...[
+                        const SizedBox(width: 12),
+                        // Getting paid by QR: the other way a sale reaches the
+                        // books, confirmed by the wallet rather than typed.
+                        Expanded(
+                          child: _QuickAction(
+                            icon: Icons.qr_code_2_rounded,
+                            label: Strings.collect,
+                            color: Colors.white,
+                            background: FideliaColors.green,
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'collect_payment'), builder: (_) => const CollectPaymentScreen())),
+                          ),
                         ),
-                      ),
+                      ],
                     ],
                   ),
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      Expanded(
-                        child: _QuickAction(
-                          icon: Icons.local_offer_rounded,
-                          label: Strings.myDeals,
-                          color: FideliaColors.orangeDeep,
-                          background: FideliaColors.orangeTint,
-                          onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'deals'), builder: (_) => DealsScreen(readOnly: !session.isOwner))),
+                      if (remote.isEnabled('deals')) ...[
+                        Expanded(
+                          child: _QuickAction(
+                            icon: Icons.local_offer_rounded,
+                            label: Strings.myDeals,
+                            color: FideliaColors.orangeDeep,
+                            background: FideliaColors.orangeTint,
+                            onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'deals'), builder: (_) => DealsScreen(readOnly: !session.isOwner))),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: _QuickAction(
                           icon: Icons.stars_rounded,
