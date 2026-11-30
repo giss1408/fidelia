@@ -20,6 +20,11 @@
 class Strings {
   const Strings._();
 
+  // Version too old (core/remote_config.dart)
+  static const updateTitle = 'Mise à jour nécessaire';
+  static const updateMessage = "Cette version n'est plus prise en charge. Installez la nouvelle version pour continuer.";
+  static const updateButton = 'Mettre à jour';
+
   // Sign-in
   // "Fidelia Pro": the merchant app, told apart from the customer app
   // ("Fidelia") on a phone that has both.

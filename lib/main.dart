@@ -2,15 +2,19 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'core/config/env.dart';
 import 'core/monitoring/error_reporter.dart';
 import 'core/monitoring/usage_tracker.dart';
 import 'core/providers.dart';
+import 'core/remote_config.dart';
+import 'core/remote_config_source.dart';
 import 'features/demo/demo_mode.dart';
 import 'features/home_screen.dart';
 import 'features/password_screens.dart';
 import 'features/sign_in_screen.dart';
+import 'l10n/strings.dart';
 import 'ui/theme.dart';
 import 'ui/widgets.dart';
 
@@ -25,7 +29,16 @@ void main() {
   // Ties usage to the merchant's shop when signed in (the pilot is measured
   // per merchant). Signed out, events still count, just not per shop.
   usage.tokenProvider = () => container.read(freshTokenProvider)();
-  runApp(AppHost(container: container, usage: usage));
+  runApp(UpdateGate(
+    load: fetchRemoteConfig,
+    buildNumber: buildNumberOf(Env.appVersion),
+    title: Strings.updateTitle,
+    message: Strings.updateMessage,
+    button: Strings.updateButton,
+    theme: fideliaTheme(),
+    openUrl: (url) => launchUrl(url, mode: LaunchMode.externalApplication),
+    child: AppHost(container: container, usage: usage),
+  ));
   // Whatever an earlier session could not send goes now, once. One small
   // request, and only when there is something to send.
   unawaited(reporter.flush());
