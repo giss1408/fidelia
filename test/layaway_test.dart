@@ -177,6 +177,14 @@ void main() {
   });
 
   group('a payment', () {
+    testWidgets('a status this build does not know is shown as in progress, with no money action', (tester) async {
+      await _pump(tester, _Server(), LayawayPlanScreen(plan: LayawayPlan.fromJson({..._plan(), 'status': 'under_review'}), random: Random(2)));
+      expect(find.text(Strings.layawayInProgress), findsOneWidget);
+      expect(find.textContaining(Strings.layawayRemaining), findsNothing);
+      expect(find.text(Strings.layawayAddPayment), findsNothing);
+      expect(find.text(Strings.layawayCancel), findsNothing);
+    });
+
     testWidgets('a retry after a lost answer reuses the key, so it counts once', (tester) async {
       final server = _Server(dropFirst: true);
       await _pump(tester, server, LayawayPlanScreen(plan: LayawayPlan.fromJson(_plan()), random: Random(2)));

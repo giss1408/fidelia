@@ -24,7 +24,8 @@ class WalletChange {
   final DateTime? activatesAt;
   final DateTime? activatedAt;
 
-  bool get isOpen => status == 'pending_confirmation' || status == 'confirmed_waiting' || status == 'frozen';
+  /// Not finished. A status this build does not know is not finished either, so no second request is offered.
+  bool get isOpen => status != 'active' && status != 'rejected' && status != 'cancelled';
 
   factory WalletChange.fromJson(Map<String, Object?> json) => WalletChange(
         id: json['id']! as int,

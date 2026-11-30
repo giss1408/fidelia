@@ -30,7 +30,8 @@ String _statusLabel(LayawayPlan p) => switch (p.status) {
       'completed' => Strings.layawayReady,
       'delivered' => Strings.layawayDelivered,
       'cancelled' => Strings.layawayCancelled,
-      _ => p.isOverdue ? Strings.layawayOverdue : '${Strings.layawayRemaining} ${_f(p.remaining)}',
+      'open' => p.isOverdue ? Strings.layawayOverdue : '${Strings.layawayRemaining} ${_f(p.remaining)}',
+      _ => Strings.layawayInProgress, // a status added on the server later
     };
 
 /// "Payer en plusieurs fois": the shop's plans, the ones to act on first.
@@ -303,7 +304,7 @@ class _LayawayPlanScreenState extends ConsumerState<LayawayPlanScreen> {
                 icon: const Icon(Icons.redeem_rounded),
                 label: const Text(Strings.layawayHandOver),
               ),
-            if (!p.isClosed && isOwner)
+            if ((p.isOpen || p.readyToHandOver) && isOwner)
               TextButton(onPressed: _busy ? null : _cancel, child: const Text(Strings.layawayCancel)),
             if (_error != null) ...[
               const SizedBox(height: 8),

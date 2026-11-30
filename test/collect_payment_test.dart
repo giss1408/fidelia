@@ -41,6 +41,14 @@ void main() {
 
   setUp(() => sent = []);
 
+  test('a status this build does not know is still being waited for, never cancelled', () async {
+    final r = await api((_) => json(request(status: 'confirming'))).status(42);
+    expect((r.isOpen, r.isPaid), (true, false));
+    for (final closed in ['expired', 'cancelled', 'paid']) {
+      expect((await api((_) => json(request(status: closed))).status(42)).isOpen, isFalse, reason: closed);
+    }
+  });
+
   test('asking for a QR sends only the amount; the server names the shop', () async {
     final r = await api((_) => json(request(), 201)).request(2500);
     expect(sent.single.method, 'POST');

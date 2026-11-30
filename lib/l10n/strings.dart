@@ -20,6 +20,10 @@
 class Strings {
   const Strings._();
 
+  // A status this build does not know yet
+  static const layawayInProgress = 'En cours de traitement';
+  static const walletUnderWay = 'Changement en cours';
+
   // Version too old (core/remote_config.dart)
   static const updateTitle = 'Mise à jour nécessaire';
   static const updateMessage = "Cette version n'est plus prise en charge. Installez la nouvelle version pour continuer.";

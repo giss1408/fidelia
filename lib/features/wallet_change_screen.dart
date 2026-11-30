@@ -185,7 +185,7 @@ class _WalletChangeScreenState extends ConsumerState<WalletChangeScreen> {
             _notMeButton(),
           ]),
         );
-      default:
+      case 'pending_confirmation':
         return SoftCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('${Strings.walletPending}: $where', style: text.titleSmall),
@@ -204,6 +204,14 @@ class _WalletChangeScreenState extends ConsumerState<WalletChangeScreen> {
             const SizedBox(height: 8),
             TextButton(onPressed: _busy ? null : () => _run(() async => ref.read(walletChangeApiProvider).cancel()), child: const Text(Strings.walletCancel)),
             const SizedBox(height: 4),
+            _notMeButton(),
+          ]),
+        );
+      default: // a status added on the server later
+        return SoftCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${Strings.walletUnderWay}: $where', style: text.titleSmall),
+            const SizedBox(height: 12),
             _notMeButton(),
           ]),
         );

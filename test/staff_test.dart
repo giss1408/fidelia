@@ -69,6 +69,7 @@ void main() {
     expect(jwtRole('not a token'), 'merchant');
     expect(const SessionState(signedIn: true, role: 'cashier').isOwner, isFalse);
     expect(const SessionState(signedIn: true).isOwner, isTrue);
+    expect(const SessionState(signedIn: true, role: 'supervisor').isOwner, isFalse, reason: 'a role added later gets no owner screens');
   });
 
   testWidgets('the owner adds a cashier, sees them invited, then removes them', (tester) async {

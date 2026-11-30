@@ -79,6 +79,22 @@ Future<void> _ask(WidgetTester tester, {String account = '0702222222', String pa
 }
 
 void main() {
+  testWidgets('a status this build does not know: still in progress, no code to type, no second request', (tester) async {
+    final s = _Server();
+    s.state = {...s.state, 'change': s.change('under_review')};
+    await _pump(tester, s);
+    expect(find.textContaining(Strings.walletUnderWay), findsOneWidget);
+    expect(find.text(Strings.walletConfirm), findsNothing);
+    expect(find.byKey(const Key('wallet-account')), findsNothing);
+    expect(find.text(Strings.walletNotMe), findsOneWidget);
+  });
+
+  test('only a finished change allows a new request', () {
+    for (final status in ['active', 'rejected', 'cancelled']) {
+      expect(WalletChange.fromJson(_Server().change(status)).isOpen, isFalse, reason: status);
+    }
+  });
+
   test('the API talks to the right routes with the right bodies', () async {
     final s = _Server();
     final api = WalletChangeApi(ApiClient(inner: s.client(), tokenProvider: () async => 't', baseUrl: 'https://api.test.invalid'));

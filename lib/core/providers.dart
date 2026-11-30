@@ -152,7 +152,7 @@ class SessionState {
   /// settings, deals, photos, location and the team stay with the owner.
   final String role;
 
-  bool get isOwner => role != 'cashier';
+  bool get isOwner => role == 'merchant';
 
   /// Whether the stored token has been inspected yet. Distinguishes "signed
   /// out" from "we have not looked", so the app does not flash the login screen

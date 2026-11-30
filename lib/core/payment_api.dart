@@ -29,7 +29,9 @@ class PaymentRequest {
   final String? walletProvider;
   final int? pointsAwarded;
 
-  bool get isOpen => status == 'open' || status == 'processing';
+  /// Still being waited for. A status this build does not know counts as waiting: telling the merchant "cancelled" could make the
+  /// customer pay twice.
+  bool get isOpen => !isPaid && status != 'expired' && status != 'cancelled';
   bool get isPaid => status == 'paid';
 
   factory PaymentRequest.fromJson(Map<String, Object?> json) => PaymentRequest(
