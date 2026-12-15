@@ -18,6 +18,9 @@ from . import models
 from .core.phone import phone_key
 from .db import DATABASE_URL, AsyncSessionLocal
 
+# Sample accounts the tests sign in as ("demo", "client"): the owner of the first maquis and a customer.
+DEV_DEMO_PHONE = "+2250700000001"
+DEV_CLIENT_PHONE = "+2250700000005"
 DEV_MERCHANT_PHONE = "+2250700000002"
 # A cashier at the merchant's maquis, and a field agent (fidelia-installer).
 DEV_CASHIER_PHONE = "+2250700000003"

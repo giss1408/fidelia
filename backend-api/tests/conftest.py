@@ -22,6 +22,7 @@ os.environ.setdefault("CELERY_BROKER_URL", "memory://")
 os.environ.setdefault("CELERY_RESULT_BACKEND", "cache+memory://")
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import pytest  # noqa: E402
 import pytest_asyncio  # noqa: E402  (after the env setup above, on purpose)
 from sqlalchemy import event  # noqa: E402
 from sqlalchemy.engine import Engine  # noqa: E402
@@ -51,3 +52,12 @@ async def _schema():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield
+
+
+@pytest.fixture(autouse=True)
+def platform(monkeypatch):
+    """Single sign-on is on for every test, with a fake `auth` service (tests/platform_auth.py). A test that needs it off removes the
+    FIDELIA_SSO_* variables itself, as test_sso.py does."""
+    from tests import platform_auth
+
+    return platform_auth.install(monkeypatch)
