@@ -23,7 +23,7 @@ dependencies:
     git:
       url: https://github.com/giss1408/regisse-platform.git
       path: kit_dart/regisse_auth
-      ref: 13d0d0f07a50257699b33c141f52b66e90e639c1
+      ref: 5a5bd00b9af68ba386d2dbf81e53ad25c305c2b4
 
   # HTTP with explicit timeouts. Thinner than dio, enough for a few endpoints.
   http: ^1.2.2
