@@ -1,0 +1,73 @@
+name: fidelia_user
+description: Fidelia for customers - find a maquis, find the on-duty pharmacy, pay with mobile money, earn loyalty points.
+publish_to: none
+
+# versionCode+versionName. Bump the build number on every release build.
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.5.2
+
+# Same rule as the merchant app: every dependency costs download size and
+# attack surface on an entry-level handset. Justify each one here.
+dependencies:
+  flutter:
+    sdk: flutter
+
+  # State management. No codegen.
+  flutter_riverpod: ^2.5.1
+
+  # Access token storage in the Android Keystore, never in SharedPreferences.
+  flutter_secure_storage: ^9.2.2
+
+  # HTTP with explicit timeouts. Thinner than dio, enough for a few endpoints.
+  http: ^1.2.2
+
+  # Where the error reporter keeps unsent reports between launches
+  # (lib/core/monitoring/). Already compiled in through flutter_secure_storage,
+  # so declaring it adds nothing to the APK.
+  path_provider: ^2.1.4
+
+  # Opens the dialer on a pharmacy's number. Calling the on-duty pharmacy at
+  # 2 a.m. before crossing the city is the whole point of that screen.
+  url_launcher: ^6.3.0
+
+  # Scans the merchant's payment QR. Built with the unbundled ML Kit model
+  # (android/gradle.properties), so the scanner comes from Google Play
+  # services instead of adding ~3MB to the APK.
+  mobile_scanner: ^6.0.11
+  # Shop videos played inside the app (venue_media_strip.dart). Uses
+  # Android's ExoPlayer; streams the server's faststart MP4, so playback
+  # starts before the file is fully downloaded. Only after the customer has
+  # seen the video's size and tapped "Regarder".
+  video_player: ^2.9.5
+
+  # Offer alerts (lib/core/push/). Firebase Cloud Messaging is the only way to
+  # wake an Android phone for free; WhatsApp and SMS alerts are not followed in
+  # Abidjan (docs/business/CONCEPT.md § 12). Used through topics only, so no
+  # device token is ever sent to Fidelia. Off unless the build passes the
+  # FIREBASE_* defines (lib/core/config/env.dart), so a build without them
+  # never contacts Firebase. 4.7 / 16.2 are the last releases that support
+  # Flutter 3.24.
+  firebase_core: ^4.7.0
+  firebase_messaging: ^16.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  # Icons on. Release builds tree-shake the Material icon font down to the
+  # glyphs actually used (a few KB), so the old 1.6MB objection does not apply.
+  uses-material-design: true
+
+  # The site's display face, for titles and big numerals only (~70KB per
+  # style). It is what makes the app read as the same brand as fidelia-Web.
+  # SIL Open Font License, see assets/fonts/OFL.txt.
+  fonts:
+    - family: InstrumentSerif
+      fonts:
+        - asset: assets/fonts/InstrumentSerif-Regular.ttf
+        - asset: assets/fonts/InstrumentSerif-Italic.ttf
+          style: italic

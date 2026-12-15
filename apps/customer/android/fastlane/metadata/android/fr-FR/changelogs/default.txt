@@ -1,0 +1,5 @@
+Première version sur Google Play.
+
+- Connexion avec votre numéro et un mot de passe, sans code SMS.
+- Alertes bons plans : activez la cloche pour être prévenu des offres de votre commune et de vos favoris.
+- Messages d’erreur réseau en français, avec quoi faire.
