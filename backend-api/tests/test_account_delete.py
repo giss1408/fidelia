@@ -244,6 +244,7 @@ async def test_erase_identity_calls_auth_with_the_service_key_and_never_raises(m
 
     from app.core import sso
 
+    monkeypatch.delenv("FIDELIA_SSO_ENABLED")  # these steps start with single sign-on off
     seen = []
 
     def handler(request):

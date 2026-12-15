@@ -88,6 +88,13 @@ class FakeAuth:
         if request.method == "DELETE" and request.url.path.startswith("/v1/service/staff/"):
             self.removed.append(request.url.path.rsplit("/", 1)[1])
             return httpx.Response(200, json={"result": "role_removed"})
+        if request.method == "POST" and request.url.path == "/v1/service/erase":
+            import json
+
+            self.erased.append(json.loads(request.read())["phone"])
+            return httpx.Response(200, json={"result": "erased"})
+        if request.method == "POST" and request.url.path == "/v1/introspect":
+            return httpx.Response(200, json={"active": self.session_alive})
         return httpx.Response(404, json={"detail": "not_found"})
 
 
@@ -103,13 +110,8 @@ def install(monkeypatch) -> FakeAuth:
     monkeypatch.setattr(sso, "_verifier", lambda: verifier)
     monkeypatch.setattr(auth_client, "_transport", httpx.MockTransport(fake.handle))
 
-    async def alive(_token: str) -> bool:
-        return fake.session_alive
-
-    async def erase(phone_e164: str) -> bool:
-        fake.erased.append(phone_e164)
-        return True
-
-    monkeypatch.setattr(sso, "session_alive", alive)
-    monkeypatch.setattr(sso, "erase_identity", erase)
+    # sso.py makes its own calls (online session check, erase): they reach the fake too, unless a test passes its own transport
+    real_client = httpx.AsyncClient
+    mock = httpx.MockTransport(fake.handle)
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(**{**kw, "transport": kw.get("transport") or mock}))
     return fake
