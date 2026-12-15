@@ -69,7 +69,8 @@ async def test_unset_url_or_key_means_unavailable(sent, monkeypatch):
 
 async def test_removing_sends_one_delete_and_a_missing_person_is_fine(sent):
     sent.box["answer"] = lambda r: httpx.Response(200, json={"result": "role_removed"})
-    await remove_staff("7d2f6a1e-0000-4000-8000-000000000001")
-    assert [(r.method, r.url.path) for r in sent] == [("DELETE", "/v1/service/staff/7d2f6a1e-0000-4000-8000-000000000001")]
+    await remove_staff("7d2f6a1e-0000-4000-8000-000000000001", "cashier")
+    # Only the cashier role goes: the same person may also run a shop.
+    assert [(r.method, r.url.path, r.url.query) for r in sent] == [("DELETE", "/v1/service/staff/7d2f6a1e-0000-4000-8000-000000000001", b"role=cashier")]
     sent.box["answer"] = lambda r: httpx.Response(404, json={"detail": "user_not_found"})
-    await remove_staff("7d2f6a1e-0000-4000-8000-000000000001")  # already gone: nothing to do
+    await remove_staff("7d2f6a1e-0000-4000-8000-000000000001", "cashier")  # already gone: nothing to do

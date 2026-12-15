@@ -97,6 +97,14 @@ async def test_removing_a_cashier_takes_her_role_away_in_auth_once(client, platf
     r = await client.delete(f"/api/merchant/staff/{staff_id}", headers=owner())
     assert r.status_code == 204
     assert platform.removed == [auth_id]
+    assert platform.removed_roles == ["cashier"], "only the cashier role goes: she may also run a shop"
+
+
+async def test_a_removed_cashier_can_be_hired_again(client, platform):
+    first = (await add_cashier(client)).json()
+    assert (await client.delete(f"/api/merchant/staff/{first['id']}", headers=owner())).status_code == 204
+    again = await add_cashier(client)
+    assert again.status_code == 201, again.text
 
 
 async def test_a_failed_commit_takes_the_new_cashier_back_out_of_auth(client, platform, monkeypatch):

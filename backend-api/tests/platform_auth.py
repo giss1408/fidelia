@@ -90,6 +90,9 @@ class FakeAuth:
     def __init__(self) -> None:
         self.enrolled: list[tuple[str, str, str]] = []  # (phone, name, role)
         self.removed: list[str] = []
+        self.removed_roles: list[str | None] = []  # the `?role=` of each removal
+        # What `auth` keeps about each enrolled number, as its service-staff rules do: roles held and whether the account is switched off.
+        self.people: dict[str, dict] = {}
         self.erased: list[str] = []
         self.session_alive = True
         self._refuse: str | None = None
@@ -111,9 +114,24 @@ class FakeAuth:
 
             body = json.loads(request.read())
             self.enrolled.append((body["phone"], body["display_name"], body["role"]))
-            return httpx.Response(201, json={"user_id": str(uuid.uuid4()), "existing": False, "activation": "relay"})
+            person = self.people.get(body["phone"])
+            if person is None:
+                self.people[body["phone"]] = {"id": str(uuid.uuid4()), "roles": {body["role"]}, "disabled": False}
+                return httpx.Response(201, json={"user_id": self.people[body["phone"]]["id"], "existing": False, "activation": "relay"})
+            # A pending account gains the role; a person with no access left is brought back (her own password stays).
+            person["roles"].add(body["role"])
+            person["disabled"] = False
+            return httpx.Response(201, json={"user_id": person["id"], "existing": True, "activation": None})
         if request.method == "DELETE" and request.url.path.startswith("/v1/service/staff/"):
-            self.removed.append(request.url.path.rsplit("/", 1)[1])
+            auth_id = request.url.path.rsplit("/", 1)[1]
+            role = request.url.params.get("role")
+            self.removed.append(auth_id)
+            self.removed_roles.append(role)
+            for person in self.people.values():
+                if person["id"] == auth_id:
+                    person["roles"] -= {role} if role else set(person["roles"])
+                    person["disabled"] = not person["roles"]
+                    return httpx.Response(200, json={"result": "disabled" if person["disabled"] else "role_removed"})
             return httpx.Response(200, json={"result": "role_removed"})
         if request.method == "POST" and request.url.path == "/v1/service/erase":
             import json

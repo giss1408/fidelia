@@ -116,7 +116,7 @@ async def add_staff(payload: StaffIn, db: AsyncSession = Depends(get_db), user=D
 async def _take_back(auth_user_id: str) -> None:
     """Best effort: the role `auth` has just given must not outlive a change we could not save."""
     try:
-        await auth_client.remove_staff(auth_user_id)
+        await auth_client.remove_staff(auth_user_id, "cashier")
     except (auth_client.AuthRefused, auth_client.AuthUnavailable):
         log.warning("could not take a cashier role back from auth")
 

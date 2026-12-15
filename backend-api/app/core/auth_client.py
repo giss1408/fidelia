@@ -63,8 +63,8 @@ async def enrol_staff(phone_e164: str, display_name: str, role: StaffRole) -> st
         raise AuthUnavailable("bad_answer") from None
 
 
-async def remove_staff(auth_user_id: str) -> None:
-    """Takes the role away at `auth`. A person who is already gone is fine."""
-    response = await _call("DELETE", f"/v1/service/staff/{auth_user_id}")
+async def remove_staff(auth_user_id: str, role: StaffRole) -> None:
+    """Takes that one role away at `auth` (the person may hold others). A person who is already gone is fine."""
+    response = await _call("DELETE", f"/v1/service/staff/{auth_user_id}?role={role}")
     if response.status_code not in (200, 404):
         raise AuthRefused(_detail(response))
