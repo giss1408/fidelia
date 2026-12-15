@@ -152,7 +152,7 @@ app.include_router(graphql_router, prefix="/graphql")
 # Prometheus scrape endpoint: open in development, METRICS_TOKEN elsewhere
 # (app/observability.py).
 from fastapi import HTTPException
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 from prometheus_client import generate_latest, CONTENT_TYPE_LATEST
 
 
@@ -170,7 +170,13 @@ async def health():
 
 
 @app.get("/ready")
+@app.get("/readyz")  # the platform standard (monitoring and deploy gates)
 async def ready():
-    async with engine.connect() as connection:
-        await connection.exec_driver_sql("SELECT 1")
-    return {"ready": True}
+    """Readiness: 200 when the database answers, 503 when it does not. The answer names the dependency, never the error (no host or
+    password can leak through a public route)."""
+    try:
+        async with engine.connect() as connection:
+            await connection.exec_driver_sql("SELECT 1")
+    except Exception:  # noqa: BLE001: any failure means "not ready"
+        return JSONResponse({"status": "degraded", "checks": {"db": "down"}}, status_code=503)
+    return {"status": "ok", "checks": {"db": "ok"}}

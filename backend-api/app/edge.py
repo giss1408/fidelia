@@ -18,7 +18,7 @@ domain moves to Cloudflare, so anyone could call it directly with their own
 `X-Origin-Auth: <secret>` to every request it forwards; with
 `CLOUDFLARE_ORIGIN_SECRET` set, the API answers 403 to any request without it.
 Two values separated by a comma (`new,old`) are both accepted while rotating.
-`/health` (Render's own check) and `/metrics` (scraped over the private
+`/health`, `/healthz`, `/ready` and `/readyz` (Render's own check and the uptime monitors) and `/metrics` (scraped over the private
 network, behind its own token) are exempt.
 
 Production refuses to start without the origin secret, and without
@@ -35,7 +35,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 ORIGIN_HEADER = "x-origin-auth"
 # `/api/internal/phone-changed` is called by the auth service over the private network, behind its own shared key.
-EXEMPT_PATHS = frozenset({"/health", "/healthz", "/metrics", "/api/internal/phone-changed"})
+EXEMPT_PATHS = frozenset({"/health", "/healthz", "/ready", "/readyz", "/metrics", "/api/internal/phone-changed"})
 MIN_SECRET_LENGTH = 32
 
 
