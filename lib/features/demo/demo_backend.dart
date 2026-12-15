@@ -95,8 +95,6 @@ class DemoBackend extends http.BaseClient {
         return (200, <Object?>[]);
       case ('GET', '/api/support/suggestions/whatsapp'):
         return (200, {'available': false});
-      case ('POST', '/api/auth/logout'):
-        return (200, <String, Object?>{});
     }
     final use = RegExp(r'^/api/merchant/deals/(\d+)/uses$').firstMatch(path);
     if (method == 'POST' && use != null) {

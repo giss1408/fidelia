@@ -48,7 +48,7 @@ class TokenStore {
     return _cachedToken;
   }
 
-  /// The long-lived token that renews the access token (`/api/auth/refresh`).
+  /// The long-lived token that renews the access token (`/v1/refresh` at the auth service).
   /// Read rarely, about once an hour, so it is not cached in memory.
   Future<String?> readRefreshToken() async {
     try {
@@ -127,14 +127,9 @@ String jwtRole(String token) {
 /// [jwtExpiry]: it only decides what the app shows; the server enforces it.
 bool jwtMustChangePassword(String token) {
   final claims = _jwtClaims(token);
-  // `pc`: fidelia's own tokens; `mcp`: tokens from the platform auth service.
-  return claims?['pc'] == true || claims?['mcp'] == true;
+  // `mcp`: set by the platform auth service while the password is a temporary one.
+  return claims?['mcp'] == true;
 }
-
-/// Whether the number is proven (`vf`). Until a Fidelia admin's WhatsApp code
-/// is typed in, the server answers `403 number_not_verified` to everything
-/// else. Tokens without the claim predate it and count as verified.
-bool jwtNumberVerified(String token) => _jwtClaims(token)?['vf'] != false;
 
 Map<Object?, Object?>? _jwtClaims(String token) {
   final parts = token.split('.');

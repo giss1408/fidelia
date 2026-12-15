@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fidelia_merchant/core/auth/auth_repository.dart';
 import 'package:fidelia_merchant/core/auth/token_store.dart';
@@ -135,11 +136,6 @@ void main() {
     expect(await store.readToken(), fresh, reason: 'a wrong password changes nothing');
   });
 
-  test('number verification is not available here (the auth service activates accounts)', () async {
-    await expectLater(repo.verifyNumber('123456'), throwsA(isA<AccountActionException>()));
-    expect(authSent, isEmpty);
-  });
-
   test('number change: password + new number at auth, the code from the new number confirms, the session renews with the new number', () async {
     await repo.signIn(phone: '0701020304', password: 'pw-secret-1');
     authReply = (r) => r.url.path == '/v1/me/phone/request'
@@ -174,16 +170,13 @@ void main() {
     await expectLater(repo.confirmNumberChange('000000'), throwsA(isA<AccountActionException>().having((x) => x.message, 'message', 'Code incorrect ou expiré.')));
   });
 
-  test('without an auth client the repository is exactly the legacy one', () async {
-    final legacy = AuthRepository(
-      client: ApiClient(inner: MockClient((r) async {
-        fideliaSent.add(r);
-        return json({'access_token': _access(), 'refresh_token': 'r', 'phone_masked': '07 •• •• 66 77'});
-      }), tokenProvider: () async => null, baseUrl: 'https://api.test.invalid'),
-      tokenStore: store,
-    );
-    expect(legacy.authMode, isFalse);
-    await legacy.signIn(phone: '0701020304', password: 'pw');
-    expect(fideliaSent.single.url.path, '/api/auth/login');
+  test('nothing in the app mentions the legacy sign-in', () {
+    const removed = ['verifyNumber', 'numberRefused', 'revokeOtherSessions', 'VerifyNumberScreen', 'numberVerified', 'jwtNumberVerified', '/api/auth/', 'StepUpUnavailable', 'authMode'];
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      final text = file.readAsStringSync();
+      for (final name in removed) {
+        expect(text.contains(name), isFalse, reason: '${file.path} still mentions $name');
+      }
+    }
   });
 }

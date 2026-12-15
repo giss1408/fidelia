@@ -63,15 +63,6 @@ class Strings {
   static const passwordChanged = 'Mot de passe change.';
 
   // Proving the number
-  static const verifyTitle = 'Verifiez votre numero';
-  static const verifyIntro =
-      'L\'equipe Fidelia vous envoie un code a 6 chiffres sur WhatsApp, au numero de ce compte. Saisissez-le ici.';
-  static const verifyCodeLabel = 'Code recu sur WhatsApp';
-  static const verifyAction = 'Valider';
-  static const verifyCodeMissing = 'Le code a 6 chiffres.';
-  static const numberNotOnWhatsApp =
-      'Votre numero n\'est pas sur WhatsApp : l\'equipe Fidelia ne peut pas vous envoyer le code. '
-      'Contactez l\'agent Fidelia qui a inscrit votre commerce.';
   static const signIn = 'Se connecter';
   static const signingIn = 'Connexion...';
   static const signOut = 'Se deconnecter';
@@ -90,10 +81,6 @@ class Strings {
   static const numberChanged = 'Votre compte est maintenant sur le';
   static const numberChangeScheduled = 'Changement enregistré. Par sécurité il sera effectif le';
   static const numberChangeScheduledHint = 'D\'ici là, votre ancien numéro reste valable et il a été prévenu.';
-  static const signOutOthers = 'Deconnecter les autres telephones';
-  static const signOutOthersHint = 'Telephone perdu ou vole : il perd l\'acces dans l\'heure. Les ventes de ce telephone-ci restent.';
-  static const signOutOthersConfirm = 'Deconnecter tous les autres telephones ?';
-  static const signOutOthersDone = 'Les autres telephones sont deconnectes.';
   static const deleteAccount = 'Supprimer mon compte';
   static const deleteAccountHint = 'Demande a l\'equipe Fidelia, qui s\'occupe aussi du commerce.';
   static const deleteAccountConfirm = 'Demander la suppression de votre compte ?';
@@ -285,7 +272,7 @@ class Strings {
   static const walletRequest = 'Demander le changement';
   static const walletPasswordTitle = 'Confirmez avec votre mot de passe';
   static const walletPasswordLabel = 'Mot de passe';
-  static const walletPasswordNeeded = 'Cette action demande de vous connecter avec votre mot de passe. Elle sera disponible avec la prochaine mise a jour de la connexion.';
+  static const walletPasswordNeeded = 'Cette action demande de saisir votre mot de passe.';
   static const walletPending = 'En attente du code';
   static const walletPendingHint = 'L\'equipe Fidelia vous envoie un code a 6 chiffres sur WhatsApp. Saisissez-le ici.';
   static const walletCodeLabel = 'Code a 6 chiffres';
@@ -324,8 +311,6 @@ class Strings {
   static const cashierName = 'Prenom (facultatif)';
   static const cashierPhoneNeeded = 'Entrez le numero du caissier';
   static const cashierAdded = 'Caissier ajoute. Il peut se connecter.';
-  static const cashierInvited = 'Pas encore connecte';
-  static const cashierActive = 'Connecte';
   static const removeCashier = 'Retirer';
   static const removeCashierConfirm = 'Retirer ce caissier ?';
   static const removeCashierHint = 'Il perd l\'acces tout de suite, sur tous ses telephones. Ses ventes restent dans vos comptes.';

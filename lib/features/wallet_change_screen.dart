@@ -64,8 +64,6 @@ class _WalletChangeScreenState extends ConsumerState<WalletChangeScreen> {
       await action();
       await _load();
       if (mounted && done != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
-    } on StepUpUnavailable {
-      if (mounted) setState(() => _error = Strings.walletPasswordNeeded);
     } on AccountActionException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } on ApiException catch (e) {
@@ -99,7 +97,7 @@ class _WalletChangeScreenState extends ConsumerState<WalletChangeScreen> {
     final password = await _askPassword();
     if (password == null || password.isEmpty || !mounted) return;
     await _run(() async {
-      await ref.read(stepUpProvider)(password); // a fresh proof, or StepUpUnavailable
+      await ref.read(stepUpProvider)(password); // a fresh proof or an AccountActionException
       await ref.read(walletChangeApiProvider).request(provider: _provider, account: account);
       _account.clear();
     }, done: Strings.walletSent);

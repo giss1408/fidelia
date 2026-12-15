@@ -29,8 +29,12 @@ Then the app. `10.0.2.2` is the host machine as seen from the Android emulator;
 use your LAN IP for a physical device:
 
 ```bash
-flutter run --dart-define=FIDELIA_API_BASE=http://10.0.2.2:8000
+flutter run --dart-define=FIDELIA_API_BASE=http://10.0.2.2:8000 \
+            --dart-define=FIDELIA_AUTH_BASE=http://10.0.2.2:8080
 ```
+
+Sign-in, passwords and number changes are done at the platform auth service, so `FIDELIA_AUTH_BASE` is required: without it the
+app only shows a configuration error. Release builds read it from the environment (`FIDELIA_AUTH_BASE=<https auth> scripts/build-release.sh <https api>`).
 
 The backend's CORS default allows `http://localhost:3000` only, which does not
 affect a native app — but do set `CORS_ORIGINS` if you also run the web site.

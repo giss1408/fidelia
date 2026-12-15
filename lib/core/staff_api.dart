@@ -2,7 +2,7 @@ import 'net/api_client.dart';
 
 /// Someone the owner lets work the shop from Fidelia Pro (`app/api/staff.py`).
 class StaffMember {
-  const StaffMember({required this.id, required this.phoneMasked, this.name, this.lastLoginAt});
+  const StaffMember({required this.id, required this.phoneMasked, this.name});
 
   final int id;
 
@@ -10,16 +10,11 @@ class StaffMember {
   final String phoneMasked;
   final String? name;
 
-  /// Null until they have signed in since being added.
-  final DateTime? lastLoginAt;
-
-  bool get hasSignedIn => lastLoginAt != null;
 
   factory StaffMember.fromJson(Map<String, Object?> json) => StaffMember(
         id: json['id']! as int,
         phoneMasked: json['phone_masked'] as String? ?? '',
         name: json['name'] as String?,
-        lastLoginAt: json['last_login_at'] is String ? DateTime.tryParse('${json['last_login_at']}Z')?.toLocal() : null,
       );
 }
 
@@ -35,7 +30,7 @@ class StaffApi {
   }
 
   /// Adds a cashier by phone number. They sign in to Fidelia Pro with that
-  /// number and a temporary password the team sends on WhatsApp.
+  /// number; the sign-in service sends them a temporary password on WhatsApp.
   Future<StaffMember> add({required String phone, String? name}) async => StaffMember.fromJson(
         await _client.postJson('/api/merchant/staff', body: {
           'phone': phone,

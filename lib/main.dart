@@ -10,6 +10,7 @@ import 'core/monitoring/usage_tracker.dart';
 import 'core/providers.dart';
 import 'core/remote_config.dart';
 import 'core/remote_config_source.dart';
+import 'features/configuration_error.dart';
 import 'features/demo/demo_mode.dart';
 import 'features/home_screen.dart';
 import 'features/password_screens.dart';
@@ -22,6 +23,12 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   // Refuses to launch a release build pointed at a cleartext host.
   Env.assertHttpsInRelease();
+  // No auth service address: say so, instead of a sign-in screen that can never work.
+  final missing = Env.missingConfiguration();
+  if (missing != null) {
+    runApp(ConfigurationErrorApp(message: missing));
+    return;
+  }
 
   final reporter = ErrorReporter(app: 'retailer')..install();
   final usage = UsageTracker(app: 'retailer');
@@ -138,7 +145,6 @@ class _SessionGate extends ConsumerWidget {
     if (!session.checked) return const _Splash();
     if (!session.signedIn) return const _Tracked(name: 'sign_in', child: SignInScreen());
     if (session.mustChangePassword) return const _Tracked(name: 'choose_password', child: ChangePasswordScreen(forced: true));
-    if (!session.numberVerified) return const _Tracked(name: 'verify_number', child: VerifyNumberScreen());
     return const _Tracked(name: 'home', child: HomeScreen());
   }
 }

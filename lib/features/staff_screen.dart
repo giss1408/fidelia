@@ -128,7 +128,6 @@ class _CashierTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = Theme.of(context).textTheme;
-    final state = member.hasSignedIn ? Strings.cashierActive : Strings.cashierInvited;
     return SoftCard(
       padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
       child: Row(
@@ -140,7 +139,7 @@ class _CashierTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(member.name ?? member.phoneMasked, style: text.bodyMedium?.copyWith(fontWeight: FontWeight.w600)),
-                Text(member.name == null ? state : '${member.phoneMasked} - $state', style: text.bodySmall),
+                if (member.name != null) Text(member.phoneMasked, style: text.bodySmall),
               ],
             ),
           ),

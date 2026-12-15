@@ -69,9 +69,8 @@ final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
-/// The platform auth service (SSO), or null while the build has no FIDELIA_AUTH_BASE (fidelia's own sign-in then).
-final Provider<ApiClient?> authServiceClientProvider = Provider<ApiClient?>((ref) {
-  if (!Env.authMode) return null;
+/// The platform auth service (SSO). `main` refuses to start without FIDELIA_AUTH_BASE.
+final Provider<ApiClient> authServiceClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(tokenProvider: ref.watch(freshTokenProvider), baseUrl: Env.authBase);
   ref.onDispose(client.close);
   return client;
@@ -98,9 +97,8 @@ final staffApiProvider = Provider<StaffApi>((ref) => StaffApi(ref.watch(apiClien
 
 final walletChangeApiProvider = Provider<WalletChangeApi>((ref) => WalletChangeApi(ref.watch(apiClientProvider)));
 
-/// How the app re-proves the password before a wallet change. Replaced when the app signs in through the auth service.
+/// How the app re-proves the password before a wallet change.
 final stepUpProvider = Provider<StepUp>((ref) {
-  if (!Env.authMode) return (_) async => throw const StepUpUnavailable();
   return (password) => ref.read(authRepositoryProvider).stepUp(password);  // a wrong password comes back as an AccountActionException with its message
 });
 final layawayApiProvider = Provider<LayawayApi>((ref) => LayawayApi(ref.watch(apiClientProvider)));
@@ -134,7 +132,6 @@ class SessionState {
     this.checked = false,
     this.role = 'merchant',
     this.mustChangePassword = false,
-    this.numberVerified = true,
   });
 
   final bool signedIn;
@@ -143,9 +140,6 @@ class SessionState {
   /// Signed in with a temporary password the team sent: it must be replaced
   /// before anything else.
   final bool mustChangePassword;
-
-  /// False until the number is proven with a Fidelia admin's WhatsApp code.
-  final bool numberVerified;
 
   /// "merchant" (the shop owner) or "cashier" (staff the owner added). A
   /// cashier records sales, collects payments and serves points; money
@@ -183,7 +177,6 @@ class SessionNotifier extends Notifier<SessionState> {
       checked: true,
       role: token.isEmpty ? 'merchant' : jwtRole(token),
       mustChangePassword: token.isNotEmpty && jwtMustChangePassword(token),
-      numberVerified: token.isEmpty || jwtNumberVerified(token),
     );
   }
 
@@ -196,12 +189,6 @@ class SessionNotifier extends Notifier<SessionState> {
   /// Throws [AccountActionException] with the server's words.
   Future<void> changePassword({String? current, required String newPassword}) async {
     await ref.read(authRepositoryProvider).changePassword(current: current, newPassword: newPassword);
-    state = await _signedIn();
-  }
-
-  /// Throws [AccountActionException] with the server's words.
-  Future<void> verifyNumber(String code) async {
-    await ref.read(authRepositoryProvider).verifyNumber(code);
     state = await _signedIn();
   }
 

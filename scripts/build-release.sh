@@ -20,6 +20,13 @@ case "$API_BASE" in
   *) echo "error: API base must be https, got: $API_BASE" >&2; exit 2 ;;
 esac
 
+# The app signs in at the platform auth service; a build without its address only shows a configuration error.
+AUTH_BASE="${FIDELIA_AUTH_BASE:-}"
+case "$AUTH_BASE" in
+  https://*) ;;
+  *) echo "error: set FIDELIA_AUTH_BASE to the auth service's https address, got: ${AUTH_BASE:-<empty>}" >&2; exit 2 ;;
+esac
+
 cd "$(dirname "$0")/.."
 
 if [ ! -f android/key.properties ]; then
@@ -47,6 +54,7 @@ APP_VERSION="$BUILD_NAME+$BUILD_NUMBER"
 flutter build apk --release \
   --obfuscate --split-debug-info="build/symbols/$APP_VERSION" \
   --dart-define=FIDELIA_API_BASE="$API_BASE" \
+  --dart-define=FIDELIA_AUTH_BASE="$AUTH_BASE" \
   --dart-define=FIDELIA_APP_VERSION="$APP_VERSION" \
   "$@"
 
@@ -55,6 +63,7 @@ flutter build apk --release \
 flutter build appbundle --release \
   --obfuscate --split-debug-info="build/symbols/$APP_VERSION/play" \
   --dart-define=FIDELIA_API_BASE="$API_BASE" \
+  --dart-define=FIDELIA_AUTH_BASE="$AUTH_BASE" \
   --dart-define=FIDELIA_APP_VERSION="$APP_VERSION" \
   "$@"
 

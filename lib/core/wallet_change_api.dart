@@ -63,14 +63,9 @@ class WalletState {
 
 DateTime? _utc(Object? v) => v is String ? DateTime.tryParse(v.endsWith('Z') ? v : '${v}Z')?.toLocal() : null;
 
-/// Proves the password again just before a wallet change. Wired when the app signs in through the platform auth service
-/// (`POST /v1/step-up` there returns a fresh token that the API client then uses). Until then the default refuses, and the
-/// server would refuse a legacy session anyway (`auth_login_required`).
+/// Proves the password again just before a wallet change (`POST /v1/step-up` at the platform auth service returns a fresh token that the
+/// API client then uses).
 typedef StepUp = Future<void> Function(String password);
-
-class StepUpUnavailable implements Exception {
-  const StepUpUnavailable();
-}
 
 /// Owner only. Everything the server needs to keep the shop's money safe is checked THERE; this class only talks to it.
 class WalletChangeApi {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fidelia_merchant/core/net/api_client.dart';
+import 'package:fidelia_merchant/core/auth/auth_repository.dart';
 import 'package:fidelia_merchant/core/providers.dart';
 import 'package:fidelia_merchant/core/wallet_change_api.dart';
 import 'package:fidelia_merchant/features/wallet_change_screen.dart';
@@ -143,11 +144,11 @@ void main() {
     expect(find.text(Strings.walletNotMe), findsOneWidget);
   });
 
-  testWidgets('without the auth sign-in the request stops at the password step and says why', (tester) async {
+  testWidgets('a password the auth service refuses stops the request at the password step, in the service\'s words', (tester) async {
     final s = _Server();
-    await _pump(tester, s); // default step-up: unavailable
+    await _pump(tester, s, stepUp: (_) async => throw const AccountActionException('Mot de passe incorrect.'));
     await _ask(tester);
-    expect(find.text(Strings.walletPasswordNeeded), findsOneWidget);
+    expect(find.text('Mot de passe incorrect.'), findsOneWidget);
     expect(s.calls.where((c) => c.contains('wallet-change')), isEmpty, reason: 'nothing is sent without the fresh proof');
   });
 

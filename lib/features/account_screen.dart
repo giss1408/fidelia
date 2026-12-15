@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/auth/auth_repository.dart';
-import '../core/config/env.dart';
 import '../core/providers.dart';
 import '../core/net/api_exception.dart';
 import '../l10n/strings.dart';
@@ -19,32 +18,6 @@ class AccountScreen extends ConsumerStatefulWidget {
 
 class _AccountScreenState extends ConsumerState<AccountScreen> {
   bool _busy = false;
-
-  Future<void> _signOutOthers() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(Strings.signOutOthersConfirm),
-        content: const Text(Strings.signOutOthersHint),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text(Strings.cancel)),
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text(Strings.signOutOthers)),
-        ],
-      ),
-    );
-    if (sure != true || !mounted) return;
-    setState(() => _busy = true);
-    String message;
-    try {
-      await ref.read(authRepositoryProvider).revokeOtherSessions();
-      message = Strings.signOutOthersDone;
-    } on AccountActionException catch (error) {
-      message = error.message;
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
 
   /// A shop's account is not deleted on the spot: its sales are the shop's
   /// records, so the team settles the shop first (fidelia-BE app/api/account.py).
@@ -108,13 +81,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             subtitle: const Text(Strings.changePasswordHint),
             enabled: !_busy,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'change_password'), builder: (_) => const ChangePasswordScreen(forced: false))),
-          ),
-          if (!Env.authMode) ListTile(
-            leading: const Icon(Icons.phonelink_erase_rounded),
-            title: const Text(Strings.signOutOthers),
-            subtitle: const Text(Strings.signOutOthersHint),
-            enabled: !_busy,
-            onTap: _signOutOthers,
           ),
           const Divider(),
           ListTile(

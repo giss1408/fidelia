@@ -25,18 +25,21 @@ class Env {
     defaultValue: 'http://10.0.2.2:8000',
   );
 
-  /// Base URL of the platform auth service (SSO), no trailing slash. Empty (the default) keeps fidelia's own sign-in; with it, the app
-  /// signs in, renews, signs out and changes passwords at the auth service, and fidelia accepts the tokens it issues
-  /// (FIDELIA_SSO_ENABLED on the backend). Local: --dart-define=FIDELIA_AUTH_BASE=http://10.0.2.2:8080
+  /// Base URL of the platform auth service (SSO), no trailing slash. Required: the app signs in, renews, signs out and changes passwords
+  /// there, and fidelia accepts only the tokens it issues. A build without it shows a configuration error, not a sign-in.
+  /// Local: --dart-define=FIDELIA_AUTH_BASE=http://10.0.2.2:8080
   static const String authBase = String.fromEnvironment('FIDELIA_AUTH_BASE');
 
-  static bool get authMode => authBase.isNotEmpty;
+  /// What this build lacks to work, in words for the person who builds it, or null when nothing is missing.
+  static String? missingConfiguration({String authBase = Env.authBase}) => authBase.trim().isEmpty
+      ? 'Cette version n\'a pas d\'adresse pour la connexion (FIDELIA_AUTH_BASE). Reconstruisez l\'application avec '
+          '--dart-define=FIDELIA_AUTH_BASE=<adresse du service de connexion>.'
+      : null;
 
   /// Sign-in prefill for development, e.g.
   ///   --dart-define=FIDELIA_DEV_PHONE=0712345678
   /// Empty unless passed, and ignored in a release build, so no number can
-  /// ship in an APK by accident. Locally the backend's console sender with
-  /// OTP_DEV_ECHO=1 returns the code too, so no SIM is needed.
+  /// ship in an APK by accident.
   static const String _devPhone = String.fromEnvironment('FIDELIA_DEV_PHONE');
 
   static String get devPhone => isRelease ? '' : _devPhone;

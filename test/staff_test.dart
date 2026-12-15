@@ -31,7 +31,7 @@ class _StaffServer {
             return http.Response(jsonEncode({'detail': 'Ce numero gere deja un commerce : Maquis Autre'}), 409,
                 headers: {'content-type': 'application/json'});
           }
-          final member = {'id': nextId++, 'phone_masked': '07 •• •• 33 44', 'name': body['name'], 'role': 'cashier', 'last_login_at': null};
+          final member = {'id': nextId++, 'phone_masked': '07 •• •• 33 44', 'name': body['name'], 'role': 'cashier'};
           team.add(member);
           return http.Response(jsonEncode(member), 201, headers: {'content-type': 'application/json'});
         }
@@ -72,7 +72,7 @@ void main() {
     expect(const SessionState(signedIn: true, role: 'supervisor').isOwner, isFalse, reason: 'a role added later gets no owner screens');
   });
 
-  testWidgets('the owner adds a cashier, sees them invited, then removes them', (tester) async {
+  testWidgets('the owner adds a cashier, sees them listed with no invitation label, then removes them', (tester) async {
     final server = _StaffServer();
     await _pump(tester, server);
     expect(find.text(Strings.noCashiers), findsOneWidget);
@@ -86,7 +86,7 @@ void main() {
 
     expect(server.posted.single, {'phone': '07 11 22 33 44', 'name': 'Koffi'});
     expect(find.text('Koffi'), findsOneWidget);
-    expect(find.text('07 •• •• 33 44 - ${Strings.cashierInvited}'), findsOneWidget);
+    expect(find.text('07 •• •• 33 44'), findsOneWidget);
 
     await tester.tap(find.text(Strings.removeCashier));
     await tester.pumpAndSettle();
