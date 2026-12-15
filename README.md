@@ -2,7 +2,7 @@
 
 Fidelia turns everyday sales at neighbourhood shops into proof: a verified business history that the merchant owns and, with consent, can take to a licensed lender. It starts in Abidjan with merchant sales recording, loyalty and QR payments, then connects merchants and customers to licensed partners for digital tontines, savings and credit. Fidelia never holds funds or lends.
 
-This repository is the platform behind the merchant app (`fidelia-App-retailer`), the customer app (`fidelia-App-user`) and the public site (`fidelia-Web`).
+This repository holds the server, the customer app, the merchant app and the web installer (formerly the separate `djassa-BE`, `djassa-App-user`, `djassa-App-retailer` and `djassa-installer` repositories, with their history).
 
 ## Start here
 
@@ -19,6 +19,9 @@ This repository is the platform behind the merchant app (`fidelia-App-retailer`)
 
 | Directory | Purpose |
 |---|---|
+| `apps/customer/` | Flutter customer app (release tags `customer-v*`) |
+| `apps/retailer/` | Flutter merchant app (release tags `retailer-v*`) |
+| `apps/installer/` | Web admin (React/Vite, Render static site) |
 | `backend-api/` | FastAPI API, PostgreSQL models, Celery worker, migrations, and tests |
 | `Architecture/` | Target architecture, security, Kubernetes, and secret-management guidance |
 | `docs/` | English product and technical decision documents plus source research |

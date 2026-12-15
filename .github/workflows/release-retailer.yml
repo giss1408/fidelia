@@ -1,13 +1,13 @@
 # Build the signed test APKs and publish them as a GitHub Release.
 #
-# Trigger: push a version tag, e.g.  git tag v0.1.0 && git push origin v0.1.0
+# Trigger: push a version tag, e.g.  git tag retailer-v0.1.0 && git push origin retailer-v0.1.0
 # (or run it by hand from the Actions tab).
 #
 # The APKs get FIXED names, so these links always serve the newest release and
 # can be shared once on WhatsApp (the site's /app page uses them):
-#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-client-arm64.apk
-#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-client-armv7.apk
-#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-client-universel.apk
+#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-marchand-arm64.apk
+#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-marchand-armv7.apk
+#   https://github.com/<owner>/<repo>/releases/latest/download/fidelia-marchand-universel.apk
 #
 # One-time setup (repository Settings → Secrets and variables → Actions):
 #   Secrets  ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
@@ -18,18 +18,18 @@
 #   Secrets  FIREBASE_APP_ID, FIREBASE_SERVICE_ACCOUNT_JSON
 #   Variable FIREBASE_TESTER_GROUPS  optional; defaults to "pilote".
 
-name: Release APKs
+name: Release APKs (retailer)
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["retailer-v*"]
   workflow_dispatch:
 
 permissions:
   contents: write
 
 env:
-  APP: "fidelia-client"
+  APP: "fidelia-marchand"
   # Your API's own address (Render shows it under the service name). No
   # default on purpose: Render names are global, and a guessed address can
   # belong to someone else's service.
@@ -41,6 +41,9 @@ env:
 jobs:
   release:
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/retailer
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -145,23 +148,16 @@ jobs:
             echo "keyPassword=$(esc "$KEY_PASSWORD")"
           } > android/key.properties
 
-      # Version name from the tag (v0.1.0 -> 0.1.0); version code from the run
+      # Version name from the tag (retailer-v0.1.0 -> 0.1.0); version code from the run
       # number, so every release installs as an update over the previous one.
       - name: Version
         id: version
         run: |
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then NAME="${GITHUB_REF#refs/tags/v}"; else NAME="0.0.0-dev"; fi
+          if [[ "$GITHUB_REF" == refs/tags/retailer-v* ]]; then NAME="${GITHUB_REF#refs/tags/retailer-v}"; else NAME="0.0.0-dev"; fi
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           echo "number=${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Build
-        # Offer alerts: the Firebase project's Android app values. Optional;
-        # without them the APK is built with alerts unavailable.
-        env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_PUSH_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          FIREBASE_SENDER_ID: ${{ secrets.FIREBASE_PUSH_SENDER_ID }}
-          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PUSH_PROJECT_ID }}
         run: scripts/build-release.sh "$API_BASE" --build-name="${{ steps.version.outputs.name }}" --build-number="${{ steps.version.outputs.number }}"
 
       - name: Stable file names
@@ -182,7 +178,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: play-bundle-${{ steps.version.outputs.name }}-${{ steps.version.outputs.number }}
-          path: build/app/outputs/bundle/release/app-release.aab
+          path: apps/retailer/build/app/outputs/bundle/release/app-release.aab
           retention-days: 90
 
       # The obfuscation map: needed to read a crash report from the field.
@@ -190,16 +186,16 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: symbols-${{ steps.version.outputs.name }}
-          path: build/symbols
+          path: apps/retailer/build/symbols
           retention-days: 90
 
       - name: GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/retailer-v')
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/*.apk
-            dist/SHA256SUMS.txt
+            apps/retailer/dist/*.apk
+            apps/retailer/dist/SHA256SUMS.txt
           body: |
             **Version de test** — API : ${{ env.API_BASE }} (serveur de test, aucun argent réel).
 
@@ -215,7 +211,7 @@ jobs:
       # Skipped until the Firebase secrets exist. No Firebase SDK is added to
       # the app (docs: no analytics or crash SDK on the merchant's bundle).
       - name: Firebase App Distribution
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/retailer-v')
         env:
           FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
