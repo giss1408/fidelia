@@ -32,7 +32,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import models
-from ..core import otp, security
+from ..core import auth_client, otp, security
 from ..core.phone import InvalidPhone, mask_phone, normalize_phone, phone_key
 from ..db import get_db
 from ..metrics import AUTH_EVENTS
@@ -448,6 +448,9 @@ class GrantRoleOut(BaseModel):
 
 @router.post("/admin/users/roles", response_model=GrantRoleOut, dependencies=[Depends(security.require_step_up())])
 async def grant_role(payload: GrantRoleIn, db: AsyncSession = Depends(get_db), admin=Depends(security.require_role("admin"))):
+    if payload.role == "admin":
+        # Admins are made in `auth` by a super admin, with the authenticator code; Fidelia never creates one.
+        raise HTTPException(status_code=422, detail="granted_in_auth")
     e164 = phone_or_422(payload.phone, payload.country_code)
     now = utcnow()
     venue = None
@@ -461,9 +464,22 @@ async def grant_role(payload: GrantRoleIn, db: AsyncSession = Depends(get_db), a
     if venue is not None:
         user = await link_merchant(db, e164, venue, now)
     else:
+        await enrol_in_auth(e164, "Gerant Fidelia" if payload.role == "merchant" else "Agent Fidelia", payload.role)
         user = await ensure_role(db, e164, payload.role, now)
     await db.commit()
     return GrantRoleOut(phone_masked=mask_phone(e164), roles=sorted(user.role_set()), venue_id=payload.venue_id)
+
+
+async def enrol_in_auth(e164: str, display_name: str, role: Literal["merchant", "cashier", "agent"]) -> str:
+    """Has `auth` create the person (or give an existing one the role) and returns her auth id. Refusal and outage become clean HTTP errors."""
+    try:
+        return await auth_client.enrol_staff(e164, display_name, role)
+    except auth_client.AuthRefused as refused:
+        if refused.code == "phone_taken":
+            raise HTTPException(status_code=409, detail="Ce numero est deja utilise par un autre service de la plateforme et ne peut pas etre inscrit ici.") from None
+        raise HTTPException(status_code=409, detail=f"Inscription refusee : {refused.code}") from None
+    except auth_client.AuthUnavailable:
+        raise HTTPException(status_code=503, detail="auth_unavailable") from None
 
 
 async def ensure_role(db: AsyncSession, e164: str, role: str, now: datetime) -> models.User:
@@ -500,6 +516,7 @@ async def link_merchant(db: AsyncSession, e164: str, venue: models.Venue, now: d
     ).scalars().first()
     if employer is not None:
         raise HTTPException(status_code=409, detail=f"Ce numero est caissier chez {employer}. Le gerant doit d'abord le retirer de son equipe.")
+    await enrol_in_auth(e164, venue.name, "merchant")
     user = await ensure_role(db, e164, "merchant", now)
     venue.owner_username = key
     return user

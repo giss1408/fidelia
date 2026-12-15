@@ -439,6 +439,11 @@ class LoyaltyConsentIn(BaseModel):
     consent_version: str = Field(min_length=1, max_length=64)
 
 
+class LoyaltyConsentRecord(BaseModel):
+    # What a new account sends once at sign-up (POST /customer/loyalty-consent).
+    version: str = Field(min_length=1, max_length=64)
+
+
 class LoyaltyConsentOut(BaseModel):
     active: bool
     source: str | None = None

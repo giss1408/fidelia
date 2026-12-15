@@ -35,7 +35,6 @@ from ..core.phone import mask_phone
 from ..db import get_db
 from ..rate_limiter import limiter
 from ..services import admin_alerts
-from ..services.otp_sender import OtpDeliveryFailed, get_sender
 from .auth import check_code, dev_code, link_merchant, phone_or_422, send_code, utcnow
 from .customer import CATEGORIES, new_pay_code, qr_payload
 from .pilot import forget_owner
@@ -48,14 +47,6 @@ Category = Literal["maquis", "restaurant", "superette", "pharmacy", "mode", "bea
 WalletProvider = Literal["wave", "orange", "mtn", "moov"]
 
 assert set(Category.__args__) == set(CATEGORIES), "keep Category in step with customer.CATEGORIES"
-
-
-async def _notify(e164: str, message: str) -> None:
-    """Best effort: a failed courtesy SMS must not undo the decision."""
-    try:
-        await get_sender().send(e164, message)
-    except (OtpDeliveryFailed, RuntimeError):
-        pass
 
 
 # --- Enrol a shop in one call ------------------------------------------------
@@ -136,8 +127,6 @@ async def admin_create_venue(
         raise HTTPException(status_code=422, detail="wallet_set_by_merchant")
     venue = await create_venue(db, payload, utcnow(), enrolled_by=user["username"])
     await db.commit()
-    if venue.owner_username and venue.owner_username.startswith("tel:"):
-        await _notify(venue.owner_username[4:], f"Fidelia Pro : {venue.name} est inscrit. Connectez-vous a Fidelia Pro avec ce numero.")
     return _venue_out(venue)
 
 
@@ -340,7 +329,6 @@ async def approve_partner_request(
     r.status, r.venue_id, r.decided_at, r.decided_by, r.decision_note = "approved", venue.id, now, admin["username"], payload.note
     r.review_checks = ",".join(k for k in APPROVAL_CHECKS if k in required)
     await db.commit()
-    await _notify(r.phone_e164, f"Fidelia Pro : {venue.name} est inscrit. Connectez-vous a Fidelia Pro avec ce numero.")
     return _venue_out(venue)
 
 
@@ -351,7 +339,6 @@ async def reject_partner_request(
     r = await _pending(db, request_id)
     r.status, r.decided_at, r.decided_by, r.decision_note = "rejected", utcnow(), admin["username"], payload.note
     await db.commit()
-    await _notify(r.phone_e164, "Fidelia Pro : votre demande d'inscription n'a pas pu etre acceptee pour l'instant. Contactez Fidelia.")
     return _request_out(r)
 
 

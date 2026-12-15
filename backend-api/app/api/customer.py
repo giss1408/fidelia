@@ -19,6 +19,7 @@ from ..schemas.customer import (
     DutyIn,
     DutyOut,
     LoyaltyConsentIn,
+    LoyaltyConsentRecord,
     LoyaltyConsentOut,
     LoyaltyEntryOut,
     LoyaltyOut,
@@ -655,6 +656,16 @@ async def give_loyalty_consent(
     )
     await db.commit()
     return _consent_out(row)
+
+
+@router.post("/customer/loyalty-consent", status_code=204)
+async def record_loyalty_consent(
+    payload: LoyaltyConsentRecord, db: AsyncSession = Depends(get_db), user=Depends(require_role("customer"))
+):
+    """Sign-up in the app records the agreement here: the customer's account lives in `auth`, so Fidelia has no row for them yet.
+    Safe to repeat: the first agreement stays on file."""
+    await loyalty_consent.grant(db, user["username"], source=loyalty_consent.APP, version=payload.version, now=utcnow())
+    await db.commit()
 
 
 @router.delete("/customer/loyalty-consent", response_model=LoyaltyWithdrawOut)

@@ -66,7 +66,6 @@ async def test_owner_adds_a_cashier_who_works_the_till_but_not_the_money(client)
     r = await client.post("/api/merchant/staff", json={"phone": CASHIER, "name": "Koffi"}, headers=owner)
     assert r.status_code == 201, r.text
     assert r.json()["phone_masked"] == "07 •• •• 33 44"
-    assert r.json()["last_login_at"] is None
 
     cashier, pair = await _headers(client, CASHIER, "merchant")
     assert pair["role"] == "cashier"
@@ -94,7 +93,6 @@ async def test_owner_adds_a_cashier_who_works_the_till_but_not_the_money(client)
 
     team = (await client.get("/api/merchant/staff", headers=owner)).json()
     assert [m["name"] for m in team] == ["Caissier (exemple)", "Koffi"]
-    assert team[1]["last_login_at"] is not None
 
 
 @pytest.mark.asyncio
@@ -187,11 +185,3 @@ async def test_admin_grants_and_removes_the_agent_role(client):
     assert r.status_code == 200 and "agent" not in r.json()["roles"]
     assert (await client.post("/api/auth/refresh", json={"refresh_token": pair["refresh_token"]})).status_code == 401
     assert (await _sign_in(client, phone, "admin")).status_code == 403
-
-
-@pytest.mark.asyncio
-async def test_an_owner_who_is_also_an_admin_gets_the_owner_session_in_fidelia_pro(client):
-    admin = await _admin(client)
-    await client.post("/api/admin/users/roles", json={"phone": OWNER, "role": "admin"}, headers=admin)
-    assert (await _sign_in(client, OWNER, "merchant")).json()["role"] == "merchant"
-    assert (await _sign_in(client, OWNER, "admin")).json()["role"] == "admin"

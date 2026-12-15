@@ -925,6 +925,8 @@ class VenueStaff(Base):
     created_at = Column(DateTime, nullable=False)
     removed_by = Column(String(128), nullable=True)
     removed_at = Column(DateTime, nullable=True)
+    # The person's id at the platform `auth` service, kept to take the role away when she is removed.
+    auth_user_id = Column(String(64), nullable=True)
 
     venue = relationship("Venue")
 

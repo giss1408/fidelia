@@ -4,14 +4,15 @@
     POST   /api/merchant/staff          {phone, name?}  add one
     DELETE /api/merchant/staff/{id}     remove one
 
-A cashier signs in to Fidelia Pro with their own number and gets a "cashier"
-session (`auth.session_role`): sales, payment requests, the pay QR and counter
+A cashier is created in `auth` (core/auth_client.py) and signs in to Fidelia Pro
+there with their own number, getting a "cashier" session: sales, payment requests, the pay QR and counter
 points, never Wave, payouts, deals, photos, location, statements or staff
 (`security.SHOP_STAFF`). A number works at one shop at a time and cannot work
 at a shop as well as own one. Removal is immediate: `_my_venue` looks the link
 up on every request, and the cashier's sessions are revoked.
 """
 
+import logging
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -20,15 +21,16 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import models
+from ..core import auth_client
 from ..core.phone import mask_phone, phone_key
 from ..core.security import require_role, step_up
 from ..db import get_db
 from ..services.account_move import revoke_role_sessions
-from .auth import ensure_role, phone_or_422, utcnow
-from .onboarding import _notify
+from .auth import enrol_in_auth, ensure_role, phone_or_422, utcnow
 from .payment_requests import _my_venue
 
 router = APIRouter()
+log = logging.getLogger("fidelia.staff")
 
 MAX_CASHIERS = 10
 
@@ -45,19 +47,11 @@ class StaffOut(BaseModel):
     name: str | None
     role: str
     created_at: datetime
-    # Whether they have signed in since being added: "invited" until then.
-    last_login_at: datetime | None
 
 
-async def _out(db: AsyncSession, row: models.VenueStaff) -> StaffOut:
+def _out(row: models.VenueStaff) -> StaffOut:
     e164 = row.user_key[4:] if row.user_key.startswith("tel:") else row.user_key
-    last_login = (
-        await db.execute(select(models.User.last_login_at).where(models.User.phone_e164 == e164))
-    ).scalar_one_or_none()
-    return StaffOut(
-        id=row.id, phone_masked=mask_phone(e164), name=row.name, role=row.role,
-        created_at=row.created_at, last_login_at=last_login if last_login and last_login >= row.created_at else None,
-    )
+    return StaffOut(id=row.id, phone_masked=mask_phone(e164), name=row.name, role=row.role, created_at=row.created_at)
 
 
 @router.get("/merchant/staff", response_model=list[StaffOut])
@@ -70,7 +64,7 @@ async def list_staff(db: AsyncSession = Depends(get_db), user=Depends(require_ro
             .order_by(models.VenueStaff.created_at)
         )
     ).scalars().all()
-    return [await _out(db, r) for r in rows]
+    return [_out(r) for r in rows]
 
 
 @router.post("/merchant/staff", response_model=StaffOut, status_code=201, dependencies=[Depends(step_up)])
@@ -103,16 +97,30 @@ async def add_staff(payload: StaffIn, db: AsyncSession = Depends(get_db), user=D
         raise HTTPException(status_code=409, detail=f"{MAX_CASHIERS} caissiers au plus par commerce. Retirez-en un d'abord.")
 
     now = utcnow()
-    await ensure_role(db, e164, "cashier", now)
-    row = models.VenueStaff(
-        venue_id=venue.id, user_key=key, name=(payload.name or "").strip() or None, role="cashier",
-        added_by=user["username"], created_at=now,
-    )
-    db.add(row)
-    await db.commit()
+    name = (payload.name or "").strip() or None
+    # `auth` creates her first (or gives an existing account the role); nothing is stored here if it says no.
+    auth_user_id = await enrol_in_auth(e164, name or "Caissier Fidelia", "cashier")
+    try:
+        await ensure_role(db, e164, "cashier", now)
+        row = models.VenueStaff(
+            venue_id=venue.id, user_key=key, name=name, role="cashier", added_by=user["username"], created_at=now,
+            auth_user_id=auth_user_id,
+        )
+        db.add(row)
+        await db.commit()
+    except Exception:
+        await _take_back(auth_user_id)
+        raise
     await db.refresh(row)
-    await _notify(e164, f"Fidelia Pro : {venue.name} vous a ajoute a son equipe. Installez Fidelia Pro et connectez-vous avec ce numero.")
-    return await _out(db, row)
+    return _out(row)
+
+
+async def _take_back(auth_user_id: str) -> None:
+    """Best effort: the role `auth` has just given must not outlive a change we could not save."""
+    try:
+        await auth_client.remove_staff(auth_user_id)
+    except (auth_client.AuthRefused, auth_client.AuthUnavailable):
+        log.warning("could not take a cashier role back from auth")
 
 
 @router.delete("/merchant/staff/{staff_id}", status_code=204, dependencies=[Depends(step_up)])
@@ -130,3 +138,6 @@ async def remove_staff(staff_id: int, db: AsyncSession = Depends(get_db), user=D
         account.roles = ",".join(sorted(account.role_set() - {"cashier"})) or "customer"
         await revoke_role_sessions(db, account.id, "cashier", now)
     await db.commit()
+    if row.auth_user_id:
+        # The shop link is checked on every request, so she is already out; this takes the role away at `auth` too.
+        await _take_back(row.auth_user_id)
