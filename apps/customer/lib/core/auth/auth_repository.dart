@@ -1,8 +1,8 @@
-import 'dart:async';
+import 'package:regisse_auth/regisse_auth.dart' hide maskPhone;
+import 'package:regisse_auth/regisse_auth.dart' as regisse show maskPhone;
 
 import '../net/api_client.dart';
 import '../net/api_exception.dart';
-import 'token_store.dart';
 
 /// A recovery action failed; [message] is ready to show.
 class AccountActionException implements Exception {
@@ -56,12 +56,19 @@ class SignInNeedsClaim extends SignInResult {
 class AuthRepository {
   AuthRepository({required ApiClient client, required TokenStore tokenStore, required ApiClient authClient})
       : _client = client,
-        _tokenStore = tokenStore,
-        _auth = authClient;
+        _tokenStore = tokenStore {
+    _service = AuthClient(
+      // The app's own HTTP client carries the token for calls made as the signed-in person, and keeps its own error types.
+      (path, body, {bearer, signedIn = false}) =>
+          authClient.postJson(path, body: body, authenticated: signedIn, unauthorizedEndsSession: !signedIn),
+      product: _product,
+      app: appRole,
+    );
+    _keeper = SessionKeeper(auth: _service, store: tokenStore, isRefusal: (e) => e is ClientErrorException);
+  }
 
-  /// The platform auth service: sign-in, sign-up with the WhatsApp activation code, renewal, sign-out, forgotten password, password
-  /// change and number change go there.
-  final ApiClient _auth;
+  late final AuthClient _service;
+  late final SessionKeeper _keeper;
 
   /// Set by [confirmNumberChange] in auth mode: when the change takes effect if the service applies a security delay (24 h), else null.
   DateTime? numberChangeScheduledFor;
@@ -82,22 +89,10 @@ class AuthRepository {
   final ApiClient _client;
   final TokenStore _tokenStore;
 
-  /// The refresh in flight, shared by every caller. Refresh tokens are single
-  /// use and the server treats a second use as theft, so two concurrent
-  /// refreshes with the same token would sign the user out.
-  Completer<bool>? _refreshing;
-
   /// Whether this device holds a session: a live access token, or a refresh
   /// token that can mint one. The server stays the authority; a refused
   /// refresh clears the session.
-  Future<bool> hasValidSession() async {
-    final token = await _tokenStore.readToken();
-    if (token != null && token.isNotEmpty && !isTokenExpired(token)) return true;
-    final refresh = await _tokenStore.readRefreshToken();
-    if (refresh != null && refresh.isNotEmpty) return true;
-    await _tokenStore.clear();
-    return false;
-  }
+  Future<bool> hasValidSession() => _keeper.hasValidSession();
 
   Future<String?> currentUsername() => _tokenStore.readUsername();
 
@@ -125,7 +120,7 @@ class AuthRepository {
   /// Returns the server's answer, which never says whether the number has an
   /// account.
   Future<String> requestPassword(String phone) => _action(() async {
-        final body = await _auth.postJson('/v1/password/reset-request', body: {'phone': _digits(phone), 'product': _product}, authenticated: false);
+        final body = await _service.requestPasswordReset(phone);
         return body['message'] as String? ?? 'Si ce numéro a un compte, l\'équipe Fidelia vous envoie un mot de passe temporaire sur WhatsApp.';
       });
 
@@ -136,8 +131,7 @@ class AuthRepository {
         final currentPassword = current ?? _signInPassword;
         if (currentPassword == null) throw const AccountActionException('Saisissez votre mot de passe actuel.');
         try {
-          await _auth.postJson('/v1/password/change',
-              body: {'current_password': currentPassword, 'new_password': newPassword}, unauthorizedEndsSession: false);
+          await _service.changePassword(current: currentPassword, next: newPassword);
         } on ClientErrorException catch (e) {
           throw AccountActionException(e.detail == 'invalid_credentials' ? 'Mot de passe actuel incorrect.' : _detail(e));
         }
@@ -151,14 +145,12 @@ class AuthRepository {
   Future<SignInResult> _authSignIn(String phone, String password) async {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
     try {
-      final body = await _auth.postJson(
-        '/v1/login',
-        body: {'phone': _digits(phone), 'password': password, 'product': _product, 'app': appRole},
-        authenticated: false,
-      );
-      if (!await _store(body, username: maskPhone(digits))) return const SignInUnavailable(_unusable);
-      _signInPassword = body['must_change_password'] == true ? password : null;
+      final tokens = await _service.login(phone: phone, password: password);
+      await _keeper.keepTokens(tokens, username: maskPhone(digits));
+      _signInPassword = tokens.mustChangePassword ? password : null;
       return SignInSuccess(await currentUsername() ?? '');
+    } on UnusableAnswer {
+      return const SignInUnavailable(_unusable);
     } on ClientErrorException catch (error) {
       return SignInRejected(_authMessage(error));
     } on ServerErrorException {
@@ -173,11 +165,7 @@ class AuthRepository {
   /// Sign-up at auth: no session yet. The account waits for the code a Fidelia admin sends on WhatsApp (see [claim]).
   Future<SignInResult> _authRegister(String phone, String password) async {
     try {
-      await _auth.postJson(
-        '/v1/register',
-        body: {'phone': _digits(phone), 'password': password, 'product': _product, 'consent': true},
-        authenticated: false,
-      );
+      await _service.register(phone: phone, password: password);
       return const SignInNeedsClaim(activationPending);
     } on ClientErrorException catch (error) {
       return SignInRejected(_authMessage(error));
@@ -194,7 +182,7 @@ class AuthRepository {
   /// sign-up (a fidelia setting, kept in fidelia).
   Future<SignInResult> _authActivate(String phone, String code, String password, String? loyaltyConsentVersion) async {
     try {
-      await _auth.postJson('/v1/activate', body: {'phone': _digits(phone), 'code': code.replaceAll(' ', '')}, authenticated: false);
+      await _service.activate(phone: phone, code: code);
     } on ClientErrorException catch (error) {
       return SignInRejected(_authMessage(error));
     } on ServerErrorException {
@@ -231,66 +219,20 @@ class AuthRepository {
       };
 
   /// "07 •• •• 03 04" from the digits typed, the way the account name is shown.
-  static String maskPhone(String digits) {
-    final d = digits.length > 10 ? digits.substring(digits.length - 10) : digits;
-    return d.length < 10 ? '•• •• ••' : '${d.substring(0, 2)} •• •• ${d.substring(6, 8)} ${d.substring(8, 10)}';
-  }
-
-  static String _digits(String phone) => phone.replaceAll(RegExp(r'\s+'), '');
+  static String maskPhone(String digits) => regisse.maskPhone(digits);
 
   /// Renews the access token. True when a new one is stored; false when the
   /// server refused the refresh token (the session is over). Throws
   /// [NetworkException] or [ServerErrorException] when the server could not
   /// say, so being offline never signs anyone out.
-  Future<bool> refresh() {
-    final inFlight = _refreshing;
-    if (inFlight != null) return inFlight.future;
-    final completer = _refreshing = Completer<bool>();
-    _doRefresh().then(completer.complete, onError: completer.completeError).whenComplete(() => _refreshing = null);
-    return completer.future;
-  }
-
-  Future<bool> _doRefresh() async {
-    final refreshToken = await _tokenStore.readRefreshToken();
-    if (refreshToken == null || refreshToken.isEmpty) return false;
-    try {
-      final body = await _auth.postJson(
-        '/v1/refresh',
-        body: {'refresh_token': refreshToken},
-        authenticated: false,
-      );
-      return await _store(body, username: await currentUsername());
-    } on ClientErrorException {
-      return false;
-    }
-  }
-
-  Future<bool> _store(Map<String, Object?> body, {String? username}) async {
-    final access = body['access_token'];
-    final refresh = body['refresh_token'];
-    if (access is! String || access.isEmpty || refresh is! String || refresh.isEmpty) return false;
-    await _tokenStore.save(
-      token: access,
-      refreshToken: refresh,
-      username: body['phone_masked'] as String? ?? username ?? '',
-    );
-    return true;
-  }
+  Future<bool> refresh() => _keeper.refresh();
 
   /// Ends the session: revoked on the server when reachable, always wiped
   /// here. Offline, the refresh token dies with the local copy anyway, and
   /// the last access token expires within the hour.
-  Future<void> signOut() async {
-    final refreshToken = await _tokenStore.readRefreshToken();
+  Future<void> signOut() {
     _signInPassword = null;
-    if (refreshToken != null && refreshToken.isNotEmpty) {
-      try {
-        await _auth.postJson('/v1/logout', body: {'refresh_token': refreshToken}, authenticated: false);
-      } on ApiException {
-        // Best effort; the local wipe below is what matters on this device.
-      }
-    }
-    await _tokenStore.clear();
+    return _keeper.signOut();
   }
 
   // --- Number change (platform auth service) ------------------------------
@@ -300,12 +242,7 @@ class AuthRepository {
   /// account. Returns the masked new number.
   Future<String> requestNumberChange({required String newPhone, required String password}) => _action(() async {
         try {
-          final body = await _auth.postJson(
-            '/v1/me/phone/request',
-            body: {'new_phone': newPhone.replaceAll(RegExp(r'\s+'), ''), 'current_password': password},
-            unauthorizedEndsSession: false,
-          );
-          return body['new_phone_masked'] as String? ?? newPhone;
+          return await _service.requestPhoneChange(newPhone: newPhone, password: password);
         } on ClientErrorException catch (e) {
           throw AccountActionException(switch (e.detail) {
             'invalid_credentials' => 'Mot de passe incorrect.',
@@ -326,7 +263,7 @@ class AuthRepository {
   Future<String> confirmNumberChange(String code) => _action(() async {
         final Map<String, Object?> body;
         try {
-          body = await _auth.postJson('/v1/me/phone/confirm', body: {'code': code.replaceAll(' ', '')}, unauthorizedEndsSession: false);
+          body = await _service.confirmPhoneChange(code: code);
         } on ClientErrorException catch (e) {
           throw AccountActionException(switch (e.detail) {
             'wrong_activation_code' => 'Code incorrect ou expiré.',
