@@ -1,0 +1,5 @@
+Première version sur Google Play.
+
+- Connexion avec votre numéro et un mot de passe, sans code SMS.
+- Client venu : enregistrez les clients venus avec un bon plan, et le compte de la semaine.
+- Messages d’erreur réseau en français, avec quoi faire.
