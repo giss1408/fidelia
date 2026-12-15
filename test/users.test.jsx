@@ -1,41 +1,56 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import Users from '../src/pages/Users.jsx'
 import { fakeApi, signInAs } from './server.js'
 
-const account = (roles) => ({
-  phone: '+2250788888888', roles, disabled: false, created_at: '2026-10-01T10:00:00', last_login_at: null,
-  venues_owned: [], active_sessions: 0,
-})
-
-describe('granting the field agent role', () => {
-  it('grants it, then removes it', async () => {
+describe('adding a person', () => {
+  it('enrols a field agent: the number and the role, nothing else', async () => {
     await signInAs('admin')
-    let roles = ['customer']
-    const calls = fakeApi({
-      'GET /api/admin/users': () => [200, account(roles)],
-      'POST /api/admin/users/roles': (body) => {
-        roles = [...roles, body.role]
-        return [200, { phone_masked: '07 •• •• 88 88', roles, venue_id: null }]
-      },
-      'POST /api/admin/users/roles/revoke': (body) => {
-        roles = roles.filter((r) => r !== body.role)
-        return [200, account(roles)]
-      },
-    })
-    vi.spyOn(window, 'confirm').mockReturnValue(true)
+    const calls = fakeApi({ 'POST /api/admin/users/roles': () => [200, { phone_masked: '07 •• •• 88 88', roles: ['agent'], venue_id: null }] })
     render(<Users />)
-    await userEvent.type(screen.getByPlaceholderText(/Numéro/), '0788888888')
-    await userEvent.click(screen.getByRole('button', { name: 'Chercher' }))
-
-    await userEvent.click(await screen.findByRole('button', { name: 'Donner l’accès agent terrain' }))
+    await userEvent.type(screen.getByLabelText('Numéro de téléphone'), '0788888888')
+    await userEvent.selectOptions(screen.getByLabelText('Rôle'), 'agent')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter' }))
     expect(calls.find((c) => c.path === '/api/admin/users/roles').body).toEqual({ phone: '0788888888', role: 'agent' })
-    expect(await screen.findByText('customer, agent')).toBeTruthy()
+    expect(await screen.findByText(/07 •• •• 88 88/)).toBeTruthy()
+  })
 
-    await userEvent.click(await screen.findByRole('button', { name: 'Retirer l’accès agent terrain' }))
-    expect(calls.find((c) => c.path === '/api/admin/users/roles/revoke').body).toEqual({ phone: '0788888888', role: 'agent' })
-    expect(await screen.findByRole('button', { name: 'Donner l’accès agent terrain' })).toBeTruthy()
+  it('enrols a merchant on a shop', async () => {
+    await signInAs('admin')
+    const calls = fakeApi({ 'POST /api/admin/users/roles': () => [200, { phone_masked: '07 •• •• 88 88', roles: ['merchant'], venue_id: 12 }] })
+    render(<Users />)
+    await userEvent.type(screen.getByLabelText('Numéro de téléphone'), '0788888888')
+    await userEvent.selectOptions(screen.getByLabelText('Rôle'), 'merchant')
+    await userEvent.type(screen.getByLabelText(/commerce n°/), '12')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter' }))
+    expect(calls.find((c) => c.path === '/api/admin/users/roles').body).toEqual({ phone: '0788888888', role: 'merchant', venue_id: 12 })
+  })
+
+  it('has no lookup, suspend or sign-out-everywhere: those are done in auth', async () => {
+    await signInAs('admin')
+    fakeApi({})
+    render(<Users />)
+    for (const name of ['Chercher', 'Suspendre', 'Déconnecter partout', 'Réactiver']) expect(screen.queryByRole('button', { name })).toBe(null)
+  })
+
+  it('asks for the password and the authenticator code when the server wants a fresh proof, then retries', async () => {
+    await signInAs('admin')
+    let attempts = 0
+    const calls = fakeApi({
+      'POST /api/admin/users/roles': () => (++attempts === 1 ? [403, { detail: 'step_up_required' }] : [200, { phone_masked: '07 •• •• 88 88', roles: ['agent'], venue_id: null }]),
+      'POST /v1/step-up': () => [200, { access_token: 'access-fresh' }],
+    })
+    render(<Users />)
+    await userEvent.type(screen.getByLabelText('Numéro de téléphone'), '0788888888')
+    await userEvent.selectOptions(screen.getByLabelText('Rôle'), 'agent')
+    await userEvent.click(screen.getByRole('button', { name: 'Ajouter' }))
+    await userEvent.type(await screen.findByLabelText('Mot de passe'), 'pw-1')
+    await userEvent.type(screen.getByLabelText(/Code de l’application d’authentification/), '654321')
+    await userEvent.click(screen.getByRole('button', { name: 'Confirmer' }))
+    expect(await screen.findByText(/07 •• •• 88 88/)).toBeTruthy()
+    expect(calls.find((c) => c.path === '/v1/step-up').body).toEqual({ password: 'pw-1', totp: '654321' })
+    expect(attempts).toBe(2)
   })
 })
 

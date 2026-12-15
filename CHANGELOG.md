@@ -5,6 +5,15 @@ test site deploys `integration`. Entries are grouped by the day the work
 landed. It was **Djassa Installateur** until 6 October 2026, then **Hossouko
 Installateur**, and is **Fidelia Installateur** since 9 October.
 
+## 2026-12-15
+
+- **Sign-in at the platform `auth` service**: phone number + password, as the apps do it; the person chooses Agent or Admin, and an
+  admin also gives the authenticator code. A first sign-in with a temporary password asks for a new one. `VITE_AUTH_BASE` is required.
+- **Ajouter une personne** replaces *Utilisateurs*: enrol a merchant (with a shop) or a field agent. Suspending, signing out and
+  removing access are done in `auth`.
+- **Récupérations** is gone: lost-number recovery is done in `auth`.
+- No more SMS code anywhere.
+
 ## 2026-10-09
 
 - **Suppressions**: account deletion requests from merchants, cashiers and

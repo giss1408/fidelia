@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { onSessionChange, renew, sessionRole, signOut } from './api.js'
+import { AUTH_BASE, onSessionChange, renew, sessionRole, signOut } from './api.js'
+import ConfigurationError from './pages/ConfigurationError.jsx'
 import SignIn from './pages/SignIn.jsx'
 import Shops from './pages/Shops.jsx'
 import ShopDetail from './pages/ShopDetail.jsx'
 import PartnerRequests from './pages/PartnerRequests.jsx'
-import Recovery from './pages/Recovery.jsx'
 import Deletions from './pages/Deletions.jsx'
 import Users from './pages/Users.jsx'
 import AppErrors from './pages/AppErrors.jsx'
@@ -14,7 +14,6 @@ import { AgentEnrol, AgentShops } from './pages/Agent.jsx'
 const NAV = [
   ['#/shops', 'Commerces'],
   ['#/partners', 'Inscriptions'],
-  ['#/recovery', 'Récupérations'],
   ['#/deletions', 'Suppressions'],
   ['#/users', 'Utilisateurs'],
   ['#/errors', 'Erreurs des apps'],
@@ -45,7 +44,6 @@ function Page({ hash }) {
   const shop = hash.match(/^#\/shops\/(\d+)/)
   if (shop) return <ShopDetail id={Number(shop[1])} />
   if (hash.startsWith('#/partners')) return <PartnerRequests />
-  if (hash.startsWith('#/recovery')) return <Recovery />
   if (hash.startsWith('#/deletions')) return <Deletions />
   if (hash.startsWith('#/users')) return <Users />
   if (hash.startsWith('#/errors')) return <AppErrors />
@@ -53,10 +51,11 @@ function Page({ hash }) {
 }
 
 export default function App() {
-  const [session, setSession] = useState('checking')
+  const [session, setSession] = useState(AUTH_BASE ? 'checking' : 'out')
   const hash = useHash()
 
   useEffect(() => {
+    if (!AUTH_BASE) return undefined
     const off = onSessionChange((signedIn) => setSession(signedIn ? 'in' : 'out'))
     renew()
       .then((ok) => setSession(ok ? 'in' : 'out'))
@@ -64,6 +63,8 @@ export default function App() {
     return off
   }, [])
 
+  // A build without the auth service's address cannot sign anyone in: say so rather than show a form that never works.
+  if (!AUTH_BASE) return <ConfigurationError />
   if (session === 'checking') return <p className="center muted">Chargement…</p>
   if (session === 'out') return <SignIn />
 

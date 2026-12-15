@@ -1,11 +1,11 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App from '../src/App.jsx'
 import { fakeApi, pair } from './server.js'
 
 function sessionAs(role, routes = {}) {
   sessionStorage.setItem('fidelia-installer-refresh', 'refresh')
-  return fakeApi({ 'POST /api/auth/refresh': () => [200, pair(role)], ...routes })
+  return fakeApi({ 'POST /v1/refresh': () => [200, pair(role)], ...routes })
 }
 
 describe('App', () => {
@@ -14,7 +14,7 @@ describe('App', () => {
     render(<App />)
     expect(await screen.findByRole('link', { name: 'Inscrire un commerce' })).toBeTruthy()
     expect(screen.getByRole('link', { name: 'Mes commerces' })).toBeTruthy()
-    for (const name of ['Commerces', 'Inscriptions', 'Récupérations', 'Utilisateurs', 'Erreurs des apps']) {
+    for (const name of ['Commerces', 'Inscriptions', 'Utilisateurs', 'Erreurs des apps']) {
       expect(screen.queryByRole('link', { name })).toBe(null)
     }
     expect(screen.getByRole('heading', { name: 'Inscrire un commerce' })).toBeTruthy()
@@ -31,6 +31,21 @@ describe('App', () => {
   it('asks a signed-out visitor to sign in', async () => {
     fakeApi({})
     render(<App />)
-    expect(await screen.findByText('Recevoir le code')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Se connecter' })).toBeTruthy()
+    expect(screen.getByLabelText('Mot de passe')).toBeTruthy()
+  })
+
+  it('a build without the auth service address says so instead of showing a sign-in', async () => {
+    vi.stubEnv('VITE_AUTH_BASE', '')
+    vi.stubEnv('DEV', false)
+    vi.resetModules()
+    const calls = fakeApi({})
+    const { default: Unconfigured } = await import('../src/App.jsx')
+    render(<Unconfigured />)
+    expect(await screen.findByText(/VITE_AUTH_BASE/)).toBeTruthy()
+    expect(screen.queryByLabelText('Mot de passe')).toBe(null)
+    expect(calls).toEqual([])
+    vi.unstubAllEnvs()
+    vi.resetModules()
   })
 })

@@ -1,8 +1,8 @@
 # Render Blueprint: fidelia-installer, the SaaS admin screen, as a free static site.
 #
 # The API must list this site's URL in its CORS_ORIGINS, and the build must
-# know the API: set VITE_FIDELIA_API_BASE below. Sign-in is phone + SMS code
-# for numbers with the admin role (fidelia-BE app/api/auth.py).
+# know the API and the auth service: set VITE_FIDELIA_API_BASE and VITE_AUTH_BASE
+# below. Sign-in is phone + password at auth (admins also give an authenticator code).
 
 services:
   - type: web
@@ -18,6 +18,8 @@ services:
       - key: NODE_VERSION
         value: "22.12.0"
       - key: VITE_FIDELIA_API_BASE
+        sync: false
+      - key: VITE_AUTH_BASE
         sync: false
     headers:
       - path: /assets/*
