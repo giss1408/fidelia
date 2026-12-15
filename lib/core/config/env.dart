@@ -7,7 +7,8 @@
 ///
 /// Release build:
 ///   flutter build apk --release \
-///     --dart-define=FIDELIA_API_BASE=https://api.fidelia.ci
+///     --dart-define=FIDELIA_API_BASE=https://api.fidelia.ci \
+///     --dart-define=FIDELIA_AUTH_BASE=https://auth.<domain>
 ///
 /// Local backend from the Android emulator:
 ///   flutter run --dart-define=FIDELIA_API_BASE=http://10.0.2.2:8000
@@ -25,18 +26,21 @@ class Env {
     defaultValue: 'http://10.0.2.2:8000',
   );
 
-  /// Base URL of the platform auth service (SSO), no trailing slash. Empty (default) keeps fidelia's own sign-in. With it the app
-  /// signs in, signs up, renews and resets the password at the auth service, and fidelia accepts the tokens it issues.
+  /// Base URL of the platform auth service (SSO), no trailing slash. Required: the app signs in, signs up, renews and resets the
+  /// password there, and fidelia accepts only the tokens it issues. A build without it shows a configuration error, not a sign-in.
   /// Local: --dart-define=FIDELIA_AUTH_BASE=http://10.0.2.2:8080
   static const String authBase = String.fromEnvironment('FIDELIA_AUTH_BASE');
 
-  static bool get authMode => authBase.isNotEmpty;
+  /// What this build lacks to work, in words for the person who builds it, or null when nothing is missing.
+  static String? missingConfiguration({String authBase = Env.authBase}) => authBase.trim().isEmpty
+      ? 'Cette version n\'a pas d\'adresse pour la connexion (FIDELIA_AUTH_BASE). Reconstruisez l\'application avec '
+          '--dart-define=FIDELIA_AUTH_BASE=<adresse du service de connexion>.'
+      : null;
 
   /// Sign-in prefill for development, e.g.
   ///   --dart-define=FIDELIA_DEV_PHONE=0712345678
   /// Empty unless passed, and ignored in a release build, so no number can
-  /// ship in an APK by accident. Locally the backend's console sender with
-  /// OTP_DEV_ECHO=1 returns the code too, so no SIM is needed.
+  /// ship in an APK by accident.
   static const String _devPhone = String.fromEnvironment('FIDELIA_DEV_PHONE');
 
   static String get devPhone => isRelease ? '' : _devPhone;

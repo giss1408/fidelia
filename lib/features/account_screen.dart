@@ -3,13 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/auth/auth_repository.dart';
-import '../core/config/env.dart';
 import '../core/net/api_exception.dart';
 import '../core/providers.dart';
 import '../l10n/strings.dart';
 import 'password_screens.dart';
 
-/// The account is a phone number: show it, move it, and cut off other phones.
+/// The account is a phone number: show it and move it.
 class AccountScreen extends ConsumerStatefulWidget {
   const AccountScreen({super.key});
 
@@ -65,32 +64,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       _consent = on;
       ref.invalidate(suggestionsLinkProvider);
     } on ApiException catch (error) {
-      message = error.message;
-    }
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  Future<void> _signOutOthers() async {
-    final sure = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text(Strings.signOutOthersConfirm),
-        content: const Text(Strings.signOutOthersHint),
-        actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: const Text(Strings.cancel)),
-          TextButton(onPressed: () => Navigator.of(context).pop(true), child: const Text(Strings.signOutOthers)),
-        ],
-      ),
-    );
-    if (sure != true || !mounted) return;
-    setState(() => _busy = true);
-    String message;
-    try {
-      await ref.read(authRepositoryProvider).revokeOtherSessions();
-      message = Strings.signOutOthersDone;
-    } on AccountActionException catch (error) {
       message = error.message;
     }
     if (!mounted) return;
@@ -159,15 +132,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             enabled: !_busy,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'change_number'), builder: (_) => const ChangeNumberScreen())),
           ),
-          // A lost number is reviewed by a fidelia admin: not at the auth service yet.
-          if (!Env.authMode)
-            ListTile(
-            leading: const Icon(Icons.history_rounded),
-            title: const Text(Strings.recoverAccount),
-            subtitle: const Text(Strings.recoverAccountHint),
-            enabled: !_busy,
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'recover_account'), builder: (_) => const RecoverAccountScreen())),
-          ),
           ListTile(
             leading: const Icon(Icons.password_rounded),
             title: const Text(Strings.changePassword),
@@ -175,14 +139,6 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             enabled: !_busy,
             onTap: () => Navigator.of(context).push(MaterialPageRoute(settings: const RouteSettings(name: 'change_password'), builder: (_) => const ChangePasswordScreen(forced: false))),
           ),
-          if (!Env.authMode)
-            ListTile(
-              leading: const Icon(Icons.phonelink_erase_rounded),
-              title: const Text(Strings.signOutOthers),
-              subtitle: const Text(Strings.signOutOthersHint),
-              enabled: !_busy,
-              onTap: _signOutOthers,
-            ),
           const Divider(),
           ListTile(
             leading: Icon(Icons.delete_forever_outlined, color: Theme.of(context).colorScheme.error),
@@ -324,9 +280,7 @@ class _ChangeNumberScreenState extends ConsumerState<ChangeNumberScreen> {
   }
 }
 
-/// Old number gone, signed out: how to get the account back. The request
-/// itself is filed from a verified session on the new number
-/// ([RecoverAccountScreen]).
+/// Old number gone, signed out: how to get the account back (the team moves it, after checking who is asking).
 class LostNumberScreen extends StatelessWidget {
   const LostNumberScreen({super.key});
 
@@ -343,111 +297,6 @@ class LostNumberScreen extends StatelessWidget {
           const SizedBox(height: 24),
           FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text(Strings.backToSignIn)),
         ],
-      ),
-    );
-  }
-}
-
-/// From the new number's verified session: the old number and what lets a
-/// person at Fidelia recognise the customer. They decide and move the account.
-class RecoverAccountScreen extends ConsumerStatefulWidget {
-  const RecoverAccountScreen({super.key});
-
-  @override
-  ConsumerState<RecoverAccountScreen> createState() => _RecoverAccountScreenState();
-}
-
-class _RecoverAccountScreenState extends ConsumerState<RecoverAccountScreen> {
-  final _oldPhone = TextEditingController();
-  final _details = TextEditingController();
-  String? _done;
-  bool _busy = false;
-  String? _error;
-
-  @override
-  void dispose() {
-    _oldPhone.dispose();
-    _details.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    if (_busy) return;
-    if (_oldPhone.text.trim().isEmpty) {
-      setState(() => _error = Strings.signInPhoneMissing);
-      return;
-    }
-    // The server wants at least 10 characters.
-    if (_details.text.trim().length < 10) {
-      setState(() => _error = Strings.recoveryDetailsMissing);
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      final message = await ref.read(authRepositoryProvider).fileRecovery(
-            oldPhone: _oldPhone.text.trim(),
-            details: _details.text.trim(),
-          );
-      if (mounted) setState(() => _done = message);
-    } on AccountActionException catch (error) {
-      if (mounted) setState(() => _error = error.message);
-    }
-    if (mounted) setState(() => _busy = false);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final done = _done;
-    return Scaffold(
-      appBar: AppBar(title: const Text(Strings.recoverAccount)),
-      body: ListView(
-        padding: const EdgeInsets.all(24),
-        children: done != null
-            ? [
-                Icon(Icons.mark_email_read_outlined, size: 48, color: Theme.of(context).colorScheme.primary),
-                const SizedBox(height: 16),
-                Text(Strings.requestSent, style: Theme.of(context).textTheme.titleLarge),
-                const SizedBox(height: 8),
-                Text(done),
-                const SizedBox(height: 24),
-                FilledButton(onPressed: () => Navigator.of(context).pop(), child: const Text(Strings.back)),
-              ]
-            : [
-                const Text(Strings.recoverAccountIntro),
-                const SizedBox(height: 20),
-                TextField(
-                  controller: _oldPhone,
-                  enabled: !_busy,
-                  keyboardType: TextInputType.phone,
-                  enableSuggestions: false,
-                  inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9+ ]')), LengthLimitingTextInputFormatter(20)],
-                  decoration: const InputDecoration(labelText: Strings.oldPhone, prefixIcon: Icon(Icons.phone_disabled_outlined)),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _details,
-                  enabled: !_busy,
-                  minLines: 3,
-                  maxLines: 5,
-                  maxLength: 1000,
-                  decoration: const InputDecoration(
-                    labelText: Strings.recoveryDetails,
-                    hintText: Strings.recoveryDetailsHint,
-                    alignLabelWithHint: true,
-                  ),
-                ),
-                ErrorLine(_error),
-                const SizedBox(height: 24),
-                FilledButton(
-                  onPressed: _busy ? null : _submit,
-                  child: _busy
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
-                      : const Text(Strings.sendRequest),
-                ),
-              ],
       ),
     );
   }

@@ -34,7 +34,6 @@ class SignInScreen extends ConsumerWidget {
     });
     final session = ref.watch(sessionProvider);
     if (session.hasSession && session.mustChangePassword) return const ChangePasswordScreen(forced: true);
-    if (session.hasSession && !session.numberVerified) return const VerifyNumberScreen();
 
     return Scaffold(
       appBar: Navigator.of(context).canPop()

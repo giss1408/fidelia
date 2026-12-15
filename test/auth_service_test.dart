@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fidelia_user/core/auth/auth_repository.dart';
 import 'package:fidelia_user/core/auth/token_store.dart';
@@ -93,14 +94,14 @@ void main() {
 
   test('the code activates, the password chosen at sign-up signs in, and the loyalty consent is recorded in fidelia', () async {
     authReply = (r) => r.url.path == '/v1/activate' ? http.Response('', 204) : json({'access_token': _access(), 'refresh_token': 'r', 'must_change_password': false});
-    fideliaReply = (_) => json({'consent': true});
+    fideliaReply = (_) => http.Response('', 204);
     final r = await repo.claim(phone: '0701020304', code: '123 456', password: 'pw-secret-1', loyaltyConsentVersion: 'fidelite-2026-10');
     expect(r, isA<SignInSuccess>());
     expect(authSent.map((x) => x.url.path), ['/v1/activate', '/v1/login']);
     expect(jsonDecode(authSent.first.body), {'phone': '0701020304', 'code': '123456'});
     expect(fideliaSent.single.url.path, '/api/customer/loyalty-consent');
-    expect(fideliaSent.single.method, 'PUT');
-    expect(jsonDecode(fideliaSent.single.body), {'consent_version': 'fidelite-2026-10'});
+    expect(fideliaSent.single.method, 'POST');
+    expect(jsonDecode(fideliaSent.single.body), {'version': 'fidelite-2026-10'});
   });
 
   test('a wrong code stops there: no sign-in, no consent', () async {
@@ -142,13 +143,10 @@ void main() {
     expect(await repo.currentUsername(), '07 •• •• 03 04');
   });
 
-  test('renewal and sign-out use auth; number checks and number change are not offered', () async {
+  test('renewal and sign-out use auth', () async {
     await repo.signIn(phone: '0701020304', password: 'pw-secret-1');
     expect(await repo.refresh(), isTrue);
     expect(authSent.last.url.path, '/v1/refresh');
-    expect(await repo.numberRefused(), isFalse);
-    await expectLater(repo.verifyNumber('123456'), throwsA(isA<AccountActionException>()));
-    await expectLater(repo.revokeOtherSessions(), throwsA(isA<AccountActionException>()));
     authReply = (_) => http.Response('', 204);
     await repo.signOut();
     expect(authSent.last.url.path, '/v1/logout');
@@ -200,20 +198,13 @@ void main() {
     await expectLater(repo.confirmNumberChange('123456'), throwsA(isA<AccountActionException>()));
   });
 
-  test('without an auth client the repository is exactly the legacy one', () async {
-    final legacy = AuthRepository(
-      client: ApiClient(
-        inner: MockClient((r) async {
-          fideliaSent.add(r);
-          return json({'access_token': _access(), 'refresh_token': 'r', 'phone_masked': '07 •• •• 00 02'});
-        }),
-        tokenProvider: store.readToken,
-        baseUrl: 'https://api.test.invalid',
-      ),
-      tokenStore: store,
-    );
-    expect(legacy.authMode, isFalse);
-    await legacy.signIn(phone: '0701020304', password: 'pw');
-    expect(fideliaSent.single.url.path, '/api/auth/login');
+  test('nothing in the app mentions the legacy sign-in', () {
+    const removed = ['verifyNumber', 'correctNumber', 'numberRefused', 'fileRecovery', 'revokeOtherSessions', '_unavailableInAuth', 'VerifyNumberScreen', 'RecoverAccountScreen'];
+    for (final file in Directory('lib').listSync(recursive: true).whereType<File>().where((f) => f.path.endsWith('.dart'))) {
+      final text = file.readAsStringSync();
+      for (final name in removed) {
+        expect(text.contains(name), isFalse, reason: '${file.path} still mentions $name');
+      }
+    }
   });
 }

@@ -13,6 +13,7 @@ import 'core/push/firebase_push.dart';
 import 'core/push/offer_alerts.dart';
 import 'core/remote_config.dart';
 import 'core/remote_config_source.dart';
+import 'features/configuration_error.dart';
 import 'features/shell.dart';
 import 'features/venue_screen.dart';
 import 'l10n/strings.dart';
@@ -22,6 +23,12 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Refuses to launch a release build pointed at a cleartext host.
   Env.assertHttpsInRelease();
+  // No auth service address: say so, instead of a sign-in screen that can never work.
+  final missing = Env.missingConfiguration();
+  if (missing != null) {
+    runApp(ConfigurationErrorApp(message: missing));
+    return;
+  }
 
   final reporter = ErrorReporter(app: 'user')..install();
   // Installs and what is seen, never tied to the customer's account.

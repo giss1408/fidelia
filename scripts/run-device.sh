@@ -17,6 +17,12 @@ PORT="${1:-8002}"
 shift || true
 cd "$(dirname "$0")/.."
 
+# The auth service the app signs in at (e.g. http://localhost:8080 through adb reverse, or the staging https address).
+if [ -z "${FIDELIA_AUTH_BASE:-}" ]; then
+  echo "error: set FIDELIA_AUTH_BASE to the auth service's address." >&2
+  exit 2
+fi
+
 if ! adb get-state >/dev/null 2>&1; then
   echo "error: no device over adb. Enable USB debugging and check 'adb devices'." >&2
   exit 1
@@ -29,5 +35,6 @@ adb reverse "tcp:$PORT" "tcp:$PORT"
 # loopback (see android/app/src/debug/res/xml/network_security_config.xml).
 exec flutter run \
   --dart-define=FIDELIA_API_BASE="http://localhost:$PORT" \
+  --dart-define=FIDELIA_AUTH_BASE="$FIDELIA_AUTH_BASE" \
   --dart-define=FIDELIA_DEV_PHONE="${FIDELIA_DEV_PHONE:-0700000001}" \
   "$@"

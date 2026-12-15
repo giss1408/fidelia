@@ -91,19 +91,9 @@ class Strings {
   static const passwordChanged = 'Mot de passe changé.';
   static const save = 'Enregistrer';
 
-  // Proving the number
-  static const verifyTitle = 'Vérifiez votre numéro';
-  static const verifyIntro =
-      'L\'équipe Fidelia vous envoie un code à 6 chiffres sur WhatsApp, au numéro de votre compte. Saisissez-le ici.';
-  static const verifyCodeLabel = 'Code reçu sur WhatsApp';
   static const codeNotReceived = 'Pas de message WhatsApp ? Rafraîchissez l\'application.';
-  static const verifyAction = 'Valider';
   static const verifyCodeMissing = 'Le code à 6 chiffres.';
-  static const verifyWrongNumber = 'Ce n\'est pas mon numéro';
-  static const numberNotOnWhatsApp =
-      'Votre numéro n\'est pas sur WhatsApp : l\'équipe Fidelia ne peut pas vous envoyer le code. '
-      'Corrigez-le avec un numéro qui a WhatsApp.';
-  static const verifyCorrectAction = 'Corriger le numéro';
+  static const requestSent = 'Demande envoyée';
   static const signingIn = 'Connexion…';
   static const signOut = 'Se déconnecter';
 
@@ -127,10 +117,6 @@ class Strings {
   static const numberChanged = 'Votre compte est maintenant sur le';
   static const numberChangeScheduled = 'Changement enregistré. Par sécurité il sera effectif le';
   static const numberChangeScheduledHint = 'D\'ici là, votre ancien numéro reste valable et il a été prévenu.';
-  static const signOutOthers = 'Déconnecter les autres téléphones';
-  static const signOutOthersHint = 'Téléphone perdu ou volé : il perd l\'accès dans l\'heure.';
-  static const signOutOthersConfirm = 'Déconnecter tous les autres téléphones ?';
-  static const signOutOthersDone = 'Les autres téléphones sont déconnectés.';
   static const deleteAccount = 'Supprimer mon compte';
   static const deleteAccountHint = 'Efface votre numéro et vos points.';
   static const deleteAccountConfirm = 'Supprimer votre compte ?';
@@ -141,18 +127,7 @@ class Strings {
   static const lostNumber = 'Numéro perdu ?';
   static const lostNumberTitle = 'Récupérer mon compte';
   static const lostNumberIntro =
-      'Votre ancien numéro ne marche plus ? Créez un compte avec votre nouveau numéro et faites-le vérifier. '
-      'Puis, dans Mon compte, « Récupérer mon ancien compte » : dites-nous qui vous êtes, Fidelia vérifie et transfère vos points.';
-  static const recoverAccount = 'Récupérer mon ancien compte';
-  static const recoverAccountHint = 'Votre ancien numéro ne marche plus : transférez ses points ici.';
-  static const recoverAccountIntro =
-      'Donnez votre ancien numéro et de quoi vous reconnaître. Une personne de Fidelia vérifie et transfère votre compte sur ce numéro.';
-  static const recoveryDetailsMissing = 'Écrivez au moins quelques mots pour qu\'on vous reconnaisse.';
-  static const oldPhone = 'Ancien numéro';
-  static const recoveryDetails = 'Pour vous reconnaître';
-  static const recoveryDetailsHint = 'Votre nom, les maquis ou pharmacies où vous gagnez des points, votre dernier achat…';
-  static const sendRequest = 'Envoyer la demande';
-  static const requestSent = 'Demande envoyée';
+      'Votre ancien numéro ne marche plus ? Contactez l\'équipe Fidelia : après avoir vérifié qui vous êtes, elle transfère votre compte et vos points sur votre nouveau numéro.';
   static const backToSignIn = 'Retour à la connexion';
   static const back = 'Retour';
   static const continueLabel = 'Continuer';

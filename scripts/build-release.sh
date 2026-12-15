@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build the customer APKs for distribution.
 #
-# Usage: scripts/build-release.sh <https api base> [extra flutter build args]
+# Usage: FIDELIA_AUTH_BASE=<https auth service> scripts/build-release.sh <https api base> [extra flutter build args]
 #   e.g. scripts/build-release.sh https://fidelia-api-xxxx.onrender.com --build-name=0.1.0 --build-number=7
 #
 # Produces one APK per ARM ABI plus a universal APK, with Dart obfuscation on
@@ -17,6 +17,13 @@ shift
 case "$API_BASE" in
   https://*) ;;
   *) echo "error: API base must be https, got: $API_BASE" >&2; exit 2 ;;
+esac
+
+# The app signs in at the platform auth service; a build without its address only shows a configuration error.
+AUTH_BASE="${FIDELIA_AUTH_BASE:-}"
+case "$AUTH_BASE" in
+  https://*) ;;
+  *) echo "error: set FIDELIA_AUTH_BASE to the auth service's https address, got: ${AUTH_BASE:-<empty>}" >&2; exit 2 ;;
 esac
 
 cd "$(dirname "$0")/.."
@@ -59,6 +66,7 @@ fi
 flutter build apk --release \
   --obfuscate --split-debug-info="build/symbols/$APP_VERSION" \
   --dart-define=FIDELIA_API_BASE="$API_BASE" \
+  --dart-define=FIDELIA_AUTH_BASE="$AUTH_BASE" \
   --dart-define=FIDELIA_APP_VERSION="$APP_VERSION" \
   ${PUSH_DEFINES[@]+"${PUSH_DEFINES[@]}"} \
   "$@"
@@ -68,6 +76,7 @@ flutter build apk --release \
 flutter build appbundle --release \
   --obfuscate --split-debug-info="build/symbols/$APP_VERSION/play" \
   --dart-define=FIDELIA_API_BASE="$API_BASE" \
+  --dart-define=FIDELIA_AUTH_BASE="$AUTH_BASE" \
   --dart-define=FIDELIA_APP_VERSION="$APP_VERSION" \
   ${PUSH_DEFINES[@]+"${PUSH_DEFINES[@]}"} \
   "$@"

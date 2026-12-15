@@ -48,29 +48,20 @@ class SignInNeedsClaim extends SignInResult {
   final String message;
 }
 
-/// Sign-in with phone number + password, session renewal, sign-out.
+/// Sign-in with phone number + password, session renewal, sign-out, all at the platform auth service (SSO).
 ///
-/// The backend (`fidelia-BE/backend-api/app/api/password_auth.py`) exchanges
-/// the password for a 60-minute access token and a 90-day single-use refresh
-/// token. Both live in [TokenStore]. An expired access token is renewed with
-/// [refresh] before or after the request that needs it (see `providers.dart`),
-/// so the session survives as long as the app is opened at least once every
-/// 90 days.
-///
-/// A new account opens a session at once, but its number is not proven: a
-/// Fidelia admin sends a code on WhatsApp ([verifyNumber]), and until then the
-/// server refuses everything else.
+/// The auth service issues a short-lived access token and a single-use refresh token; both live in [TokenStore]. An expired access
+/// token is renewed with [refresh] before or after the request that needs it (see `providers.dart`). Fidelia only receives the access
+/// token it was issued, and records nothing until the account is activated.
 class AuthRepository {
-  AuthRepository({required ApiClient client, required TokenStore tokenStore, ApiClient? authClient})
+  AuthRepository({required ApiClient client, required TokenStore tokenStore, required ApiClient authClient})
       : _client = client,
         _tokenStore = tokenStore,
         _auth = authClient;
 
-  /// The platform auth service (SSO) when set: sign-in, sign-up with the WhatsApp activation code, renewal, sign-out, forgotten
-  /// password and password change go there; fidelia only receives the access token it issued. Null = fidelia's own sign-in.
-  final ApiClient? _auth;
-
-  bool get authMode => _auth != null;
+  /// The platform auth service: sign-in, sign-up with the WhatsApp activation code, renewal, sign-out, forgotten password, password
+  /// change and number change go there.
+  final ApiClient _auth;
 
   /// Set by [confirmNumberChange] in auth mode: when the change takes effect if the service applies a security delay (24 h), else null.
   DateTime? numberChangeScheduledFor;
@@ -114,161 +105,53 @@ class AuthRepository {
   static const noPasswordYet = 'Ce numéro n\'a pas encore de mot de passe. Créez votre compte avec ce numéro.';
 
   /// Exchanges the number and password for a session.
-  Future<SignInResult> signIn({required String phone, required String password}) {
-    if (_auth != null) return _authSignIn(phone, password);
-    return _signIn(
-      '/api/auth/login',
-      {'phone': _digits(phone), 'country_code': 'CI', 'password': password, 'app': appRole},
-    );
-  }
+  Future<SignInResult> signIn({required String phone, required String password}) => _authSignIn(phone, password);
 
-  /// Creates the account and opens its session, not yet verified. A number
-  /// that already has an account without a password answers
-  /// [SignInNeedsClaim] instead.
-  Future<SignInResult> register({required String phone, required String password, String? loyaltyConsentVersion}) {
-    if (_auth != null) return _authRegister(phone, password);
-    return _signIn(
-      '/api/auth/register',
-      {
-        'phone': _digits(phone),
-        'country_code': 'CI',
-        'password': password,
-        'app': appRole,
-        if (loyaltyConsentVersion != null) 'loyalty_consent_version': loyaltyConsentVersion,
-      },
-    );
-  }
+  /// Creates the pending account at auth: no session, the code is sent on WhatsApp. Answers [SignInNeedsClaim] to say so.
+  Future<SignInResult> register({required String phone, required String password, String? loyaltyConsentVersion}) =>
+      _authRegister(phone, password);
 
-  /// Sets the first password of an existing account with the code the team
-  /// sent on WhatsApp after [register] answered [SignInNeedsClaim].
+  /// Activates the account with the code sent on WhatsApp, signs in with the password chosen at sign-up and records the loyalty
+  /// consent in fidelia.
   Future<SignInResult> claim({
     required String phone,
     required String code,
     required String password,
     String? loyaltyConsentVersion,
-  }) {
-    if (_auth != null) return _authActivate(phone, code, password, loyaltyConsentVersion);
-    return _signIn(
-      '/api/auth/claim',
-      {
-        'phone': _digits(phone),
-        'country_code': 'CI',
-        'code': code.replaceAll(' ', ''),
-        'password': password,
-        'app': appRole,
-        if (loyaltyConsentVersion != null) 'loyalty_consent_version': loyaltyConsentVersion,
-      },
-    );
-  }
-
-  Future<SignInResult> _signIn(String path, Map<String, Object?> body) async {
-    try {
-      final answer = await _client.postJson(path, body: body, authenticated: false);
-      // 202 from register: no session, a code is on its way.
-      if (answer['access_token'] == null && answer['message'] is String) return SignInNeedsClaim(answer['message'] as String);
-      return await _store(answer) ? SignInSuccess(await currentUsername() ?? '') : const SignInUnavailable(_unusable);
-    } on ClientErrorException catch (error) {
-      if (error.statusCode == 409 && error.detail == 'password_not_set') return const SignInRejected(noPasswordYet);
-      // 401 wrong password or code, 403 suspended, 409 taken, 422 weak password, 423 locked.
-      return SignInRejected(_detail(error));
-    } on ServerErrorException {
-      return const SignInUnavailable('Le serveur est indisponible');
-    } on NetworkException catch (error) {
-      return SignInUnavailable(error.message);
-    } on ApiException catch (error) {
-      return SignInUnavailable(error.message);
-    }
-  }
+  }) =>
+      _authActivate(phone, code, password, loyaltyConsentVersion);
 
   /// Asks the team for a temporary password, sent on WhatsApp to [phone].
   /// Returns the server's answer, which never says whether the number has an
   /// account.
   Future<String> requestPassword(String phone) => _action(() async {
-        final auth = _auth;
-        if (auth != null) {
-          final body = await auth.postJson('/v1/password/reset-request', body: {'phone': _digits(phone), 'product': _product}, authenticated: false);
-          return body['message'] as String? ?? 'Si ce numéro a un compte, l\'équipe Fidelia vous envoie un mot de passe temporaire sur WhatsApp.';
-        }
-        final body = await _client.postJson(
-          '/api/auth/password-reset',
-          body: {'phone': _digits(phone), 'country_code': 'CI'},
-          authenticated: false,
-        );
-        return body['message'] as String? ?? '';
+        final body = await _auth.postJson('/v1/password/reset-request', body: {'phone': _digits(phone), 'product': _product}, authenticated: false);
+        return body['message'] as String? ?? 'Si ce numéro a un compte, l\'équipe Fidelia vous envoie un mot de passe temporaire sur WhatsApp.';
       });
 
   /// Sets a new password. [current] is omitted right after signing in with a
   /// temporary password. The server's new token pair replaces the stored
   /// one, which no longer carries the `pc` claim.
   Future<void> changePassword({String? current, required String newPassword}) => _action(() async {
-        final auth = _auth;
-        if (auth != null) {
-          final currentPassword = current ?? _signInPassword;
-          if (currentPassword == null) throw const AccountActionException('Saisissez votre mot de passe actuel.');
-          try {
-            await auth.postJson('/v1/password/change',
-                body: {'current_password': currentPassword, 'new_password': newPassword}, unauthorizedEndsSession: false);
-          } on ClientErrorException catch (e) {
-            throw AccountActionException(e.detail == 'invalid_credentials' ? 'Mot de passe actuel incorrect.' : _detail(e));
-          }
-          _signInPassword = null;
-          // The change itself returns no token: renew, which issues one without the "must change" mark.
-          if (!await refresh()) throw const AccountActionException(_unusable);
-          return;
+        final currentPassword = current ?? _signInPassword;
+        if (currentPassword == null) throw const AccountActionException('Saisissez votre mot de passe actuel.');
+        try {
+          await _auth.postJson('/v1/password/change',
+              body: {'current_password': currentPassword, 'new_password': newPassword}, unauthorizedEndsSession: false);
+        } on ClientErrorException catch (e) {
+          throw AccountActionException(e.detail == 'invalid_credentials' ? 'Mot de passe actuel incorrect.' : _detail(e));
         }
-        final body = await _client.postJson(
-          '/api/auth/password',
-          body: {if (current != null) 'current': current, 'new': newPassword},
-          // A wrong current password is a 401 that must not end the session.
-          unauthorizedEndsSession: false,
-        );
-        if (!await _store(body)) throw const AccountActionException(_unusable);
+        _signInPassword = null;
+        // The change itself returns no token: renew, which issues one without the "must change" mark.
+        if (!await refresh()) throw const AccountActionException(_unusable);
       });
-
-  /// Whether the team turned the number down: it is not on WhatsApp, so no
-  /// code can reach it. False when the server cannot say.
-  Future<bool> numberRefused() async {
-    if (_auth != null) return false;
-    try {
-      final body = await _client.getJson('/api/auth/me');
-      return body['number_refused'] == true;
-    } on ApiException {
-      return false;
-    }
-  }
-
-  /// Proves the number with the code a Fidelia admin sent on WhatsApp. The
-  /// new session carries `vf`; every other session on the account ends.
-  Future<void> verifyNumber(String code) => _action(() async {
-        if (_auth != null) throw const AccountActionException(_unavailableInAuth);
-        final body = await _client.postJson(
-          '/api/auth/verify-number',
-          body: {'code': code.replaceAll(' ', '')},
-          unauthorizedEndsSession: false,
-        );
-        if (!await _store(body)) throw const AccountActionException(_unusable);
-      });
-
-  /// Fixes a number mistyped at sign-up, before it was ever verified. The
-  /// team then checks the new one.
-  Future<void> correctNumber(String phone) => _action(() async {
-        if (_auth != null) throw const AccountActionException(_unavailableInAuth);
-        final body = await _client.postJson(
-          '/api/auth/number',
-          body: {'phone': _digits(phone), 'country_code': 'CI'},
-          unauthorizedEndsSession: false,
-        );
-        if (!await _store(body)) throw const AccountActionException(_unusable);
-      });
-
-  static const _unavailableInAuth = 'Cette action n\'est pas encore disponible avec ce mode de connexion. Contactez l\'équipe Fidelia.';
 
   // --- Sign-in through the platform auth service ----------------------------
 
   Future<SignInResult> _authSignIn(String phone, String password) async {
     final digits = phone.replaceAll(RegExp(r'\D'), '');
     try {
-      final body = await _auth!.postJson(
+      final body = await _auth.postJson(
         '/v1/login',
         body: {'phone': _digits(phone), 'password': password, 'product': _product, 'app': appRole},
         authenticated: false,
@@ -290,7 +173,7 @@ class AuthRepository {
   /// Sign-up at auth: no session yet. The account waits for the code a Fidelia admin sends on WhatsApp (see [claim]).
   Future<SignInResult> _authRegister(String phone, String password) async {
     try {
-      await _auth!.postJson(
+      await _auth.postJson(
         '/v1/register',
         body: {'phone': _digits(phone), 'password': password, 'product': _product, 'consent': true},
         authenticated: false,
@@ -311,7 +194,7 @@ class AuthRepository {
   /// sign-up (a fidelia setting, kept in fidelia).
   Future<SignInResult> _authActivate(String phone, String code, String password, String? loyaltyConsentVersion) async {
     try {
-      await _auth!.postJson('/v1/activate', body: {'phone': _digits(phone), 'code': code.replaceAll(' ', '')}, authenticated: false);
+      await _auth.postJson('/v1/activate', body: {'phone': _digits(phone), 'code': code.replaceAll(' ', '')}, authenticated: false);
     } on ClientErrorException catch (error) {
       return SignInRejected(_authMessage(error));
     } on ServerErrorException {
@@ -324,7 +207,7 @@ class AuthRepository {
     final result = await _authSignIn(phone, password);
     if (result is SignInSuccess && loyaltyConsentVersion != null) {
       try {
-        await _client.putJson('/api/customer/loyalty-consent', body: {'consent_version': loyaltyConsentVersion});
+        await _client.postJson('/api/customer/loyalty-consent', body: {'version': loyaltyConsentVersion});
       } on ApiException {
         // Not fatal: the switch in the account screen offers it again.
       }
@@ -371,12 +254,12 @@ class AuthRepository {
     final refreshToken = await _tokenStore.readRefreshToken();
     if (refreshToken == null || refreshToken.isEmpty) return false;
     try {
-      final body = await (_auth ?? _client).postJson(
-        _auth != null ? '/v1/refresh' : '/api/auth/refresh',
+      final body = await _auth.postJson(
+        '/v1/refresh',
         body: {'refresh_token': refreshToken},
         authenticated: false,
       );
-      return _store(body, username: await currentUsername());
+      return await _store(body, username: await currentUsername());
     } on ClientErrorException {
       return false;
     }
@@ -402,7 +285,7 @@ class AuthRepository {
     _signInPassword = null;
     if (refreshToken != null && refreshToken.isNotEmpty) {
       try {
-        await (_auth ?? _client).postJson(_auth != null ? '/v1/logout' : '/api/auth/logout', body: {'refresh_token': refreshToken}, authenticated: false);
+        await _auth.postJson('/v1/logout', body: {'refresh_token': refreshToken}, authenticated: false);
       } on ApiException {
         // Best effort; the local wipe below is what matters on this device.
       }
@@ -410,105 +293,61 @@ class AuthRepository {
     await _tokenStore.clear();
   }
 
-  // --- Account recovery (fidelia-BE app/api/account.py) ---------------------
-
-  /// Ends every session but this device's: a lost or stolen phone that is
-  /// still signed in loses access within the hour. Returns how many ended.
-  Future<int> revokeOtherSessions() => _action(() async {
-        if (_auth != null) throw const AccountActionException(_unavailableInAuth);
-        final refreshToken = await _tokenStore.readRefreshToken();
-        final body = await _client.postJson(
-          '/api/auth/sessions/revoke-others',
-          body: {if (refreshToken != null) 'refresh_token': refreshToken},
-        );
-        final revoked = body['revoked'];
-        return revoked is int ? revoked : 0;
-      });
+  // --- Number change (platform auth service) ------------------------------
 
   /// Asks the team for a WhatsApp code on [newPhone]. The password proves
   /// the person: a phone left unlocked must not be enough to move the
   /// account. Returns the masked new number.
   Future<String> requestNumberChange({required String newPhone, required String password}) => _action(() async {
-        final auth = _auth;
-        if (auth != null) {
-          try {
-            final body = await auth.postJson(
-              '/v1/me/phone/request',
-              body: {'new_phone': newPhone.replaceAll(RegExp(r'\s+'), ''), 'current_password': password},
-              unauthorizedEndsSession: false,
-            );
-            return body['new_phone_masked'] as String? ?? newPhone;
-          } on ClientErrorException catch (e) {
-            throw AccountActionException(switch (e.detail) {
-              'invalid_credentials' => 'Mot de passe incorrect.',
-              'phone_taken' => 'Ce numéro a déjà un compte Fidelia.',
-              'same_phone' => 'C\'est déjà le numéro de ce compte.',
-              'staff_cannot_change_phone' => 'Les comptes de l\'équipe changent de numéro par un super administrateur.',
-              'login_locked' => 'Trop d\'essais. Réessayez dans 15 minutes.',
-              'rate_limited' => 'Trop de demandes aujourd\'hui. Réessayez demain.',
-              final String other => other,
-              _ => e.message,
-            });
-          }
+        try {
+          final body = await _auth.postJson(
+            '/v1/me/phone/request',
+            body: {'new_phone': newPhone.replaceAll(RegExp(r'\s+'), ''), 'current_password': password},
+            unauthorizedEndsSession: false,
+          );
+          return body['new_phone_masked'] as String? ?? newPhone;
+        } on ClientErrorException catch (e) {
+          throw AccountActionException(switch (e.detail) {
+            'invalid_credentials' => 'Mot de passe incorrect.',
+            'phone_taken' => 'Ce numéro a déjà un compte Fidelia.',
+            'same_phone' => 'C\'est déjà le numéro de ce compte.',
+            'staff_cannot_change_phone' => 'Les comptes de l\'équipe changent de numéro par un super administrateur.',
+            'login_locked' => 'Trop d\'essais. Réessayez dans 15 minutes.',
+            'rate_limited' => 'Trop de demandes aujourd\'hui. Réessayez demain.',
+            final String other => other,
+            _ => e.message,
+          });
         }
-        final body = await _client.postJson(
-          '/api/auth/change-number/request',
-          body: {'new_phone': newPhone, 'country_code': 'CI', 'password': password},
-          unauthorizedEndsSession: false,
-        );
-        return body['new_phone_masked'] as String? ?? newPhone;
       });
 
   /// Moves the account to the new number with the code the team sent there.
   /// The server ends every other session and returns a new one for this
   /// device, stored here. Returns the masked new number.
   Future<String> confirmNumberChange(String code) => _action(() async {
-        final auth = _auth;
-        if (auth != null) {
-          final Map<String, Object?> body;
-          try {
-            body = await auth.postJson('/v1/me/phone/confirm', body: {'code': code.replaceAll(' ', '')}, unauthorizedEndsSession: false);
-          } on ClientErrorException catch (e) {
-            throw AccountActionException(switch (e.detail) {
-              'wrong_activation_code' => 'Code incorrect ou expiré.',
-              'no_activation_code' => 'Aucun code en cours : refaites la demande.',
-              'activation_locked' => 'Trop d\'essais : refaites la demande.',
-              'phone_taken' => 'Ce numéro a déjà un compte Fidelia.',
-              'product_unavailable' => 'Le service est momentanément indisponible. Réessayez dans quelques minutes avec le même code.',
-              final String other => other,
-              _ => e.message,
-            });
-          }
-          final effective = body['effective_at'];
-          if (body['status'] == 'scheduled' && effective is String) {
-            // A security delay: the old number keeps working until then, nothing to renew yet.
-            numberChangeScheduledFor = DateTime.tryParse(effective)?.toLocal();
-            return body['phone_masked'] as String? ?? '';
-          }
-          numberChangeScheduledFor = null;
-          // This session stays alive on the old number's token: renew it, which carries the new number.
-          if (!await refresh()) throw const AccountActionException(_unusable);
-          return await currentUsername() ?? '';
+        final Map<String, Object?> body;
+        try {
+          body = await _auth.postJson('/v1/me/phone/confirm', body: {'code': code.replaceAll(' ', '')}, unauthorizedEndsSession: false);
+        } on ClientErrorException catch (e) {
+          throw AccountActionException(switch (e.detail) {
+            'wrong_activation_code' => 'Code incorrect ou expiré.',
+            'no_activation_code' => 'Aucun code en cours : refaites la demande.',
+            'activation_locked' => 'Trop d\'essais : refaites la demande.',
+            'phone_taken' => 'Ce numéro a déjà un compte Fidelia.',
+            'product_unavailable' => 'Le service est momentanément indisponible. Réessayez dans quelques minutes avec le même code.',
+            final String other => other,
+            _ => e.message,
+          });
         }
-        final body = await _client.postJson(
-          '/api/auth/change-number/confirm',
-          body: {'code': code.replaceAll(' ', '')},
-          unauthorizedEndsSession: false,
-        );
-        if (!await _store(body)) throw const AccountActionException(_unusable);
+        final effective = body['effective_at'];
+        if (body['status'] == 'scheduled' && effective is String) {
+          // A security delay: the old number keeps working until then, nothing to renew yet.
+          numberChangeScheduledFor = DateTime.tryParse(effective)?.toLocal();
+          return body['phone_masked'] as String? ?? '';
+        }
+        numberChangeScheduledFor = null;
+        // This session stays alive on the old number's token: renew it, which carries the new number.
+        if (!await refresh()) throw const AccountActionException(_unusable);
         return await currentUsername() ?? '';
-      });
-
-  /// Old number gone: from a session on the new, verified number, files the
-  /// request a Fidelia admin reviews. Returns the server's message saying
-  /// what happens next.
-  Future<String> fileRecovery({required String oldPhone, required String details}) => _action(() async {
-        if (_auth != null) throw const AccountActionException(_unavailableInAuth);
-        final body = await _client.postJson(
-          '/api/auth/recovery',
-          body: {'old_phone': oldPhone, 'country_code': 'CI', 'details': details},
-        );
-        return body['message'] as String? ?? '';
       });
 
   Future<T> _action<T>(Future<T> Function() run) async {

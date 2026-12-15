@@ -119,11 +119,6 @@ bool jwtMustChangePassword(String token) {
   return claims?['pc'] == true || claims?['mcp'] == true;
 }
 
-/// Whether the number is proven (`vf`). Until a Fidelia admin's WhatsApp code
-/// is typed in, the server answers `403 number_not_verified` to everything
-/// else. Tokens without the claim predate it and count as verified.
-bool jwtNumberVerified(String token) => _jwtClaims(token)?['vf'] != false;
-
 Map<Object?, Object?>? _jwtClaims(String token) {
   final parts = token.split('.');
   if (parts.length != 3) return null;

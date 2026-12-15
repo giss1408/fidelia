@@ -39,9 +39,8 @@ final Provider<ApiClient> apiClientProvider = Provider<ApiClient>((ref) {
   return client;
 });
 
-/// The platform auth service (SSO), or null while the build has no FIDELIA_AUTH_BASE (fidelia's own sign-in then).
-final Provider<ApiClient?> authServiceClientProvider = Provider<ApiClient?>((ref) {
-  if (!Env.authMode) return null;
+/// The platform auth service (SSO). `main` refuses to start without FIDELIA_AUTH_BASE.
+final Provider<ApiClient> authServiceClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(tokenProvider: () async => ref.read(tokenStoreProvider).readToken(), baseUrl: Env.authBase);
   ref.onDispose(client.close);
   return client;
@@ -75,7 +74,6 @@ class SessionState {
     this.username,
     this.checked = false,
     this.mustChangePassword = false,
-    this.numberVerified = true,
   });
 
   /// A session is stored, usable or not yet.
@@ -86,12 +84,9 @@ class SessionState {
   /// before anything else.
   final bool mustChangePassword;
 
-  /// False until the number is proven with a Fidelia admin's WhatsApp code.
-  final bool numberVerified;
-
   /// A session the server accepts for everything: paying, points, account.
   /// Until then the sign-in screen stays open on the step that is missing.
-  bool get signedIn => hasSession && numberVerified && !mustChangePassword;
+  bool get signedIn => hasSession && !mustChangePassword;
 
   /// Whether the stored token has been inspected yet, so the app does not
   /// flash the sign-in screen at someone already signed in.
@@ -118,7 +113,6 @@ class SessionNotifier extends Notifier<SessionState> {
       username: await ref.read(authRepositoryProvider).currentUsername(),
       checked: true,
       mustChangePassword: token.isNotEmpty && jwtMustChangePassword(token),
-      numberVerified: token.isEmpty || jwtNumberVerified(token),
     );
   }
 
@@ -142,18 +136,6 @@ class SessionNotifier extends Notifier<SessionState> {
   /// Throws [AccountActionException] with the server's words.
   Future<void> changePassword({String? current, required String newPassword}) async {
     await ref.read(authRepositoryProvider).changePassword(current: current, newPassword: newPassword);
-    state = await _stored();
-  }
-
-  /// Throws [AccountActionException] with the server's words.
-  Future<void> verifyNumber(String code) async {
-    await ref.read(authRepositoryProvider).verifyNumber(code);
-    state = await _stored();
-  }
-
-  /// Throws [AccountActionException] with the server's words.
-  Future<void> correctNumber(String phone) async {
-    await ref.read(authRepositoryProvider).correctNumber(phone);
     state = await _stored();
   }
 

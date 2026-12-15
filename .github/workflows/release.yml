@@ -12,6 +12,7 @@
 # One-time setup (repository Settings → Secrets and variables → Actions):
 #   Secrets  ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
 #            ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD   (scripts/create-signing-key.sh)
+#   Variable FIDELIA_AUTH_BASE REQUIRED: the platform auth service's https address (sign-in)
 #   Variable FIDELIA_API_BASE  REQUIRED: your API address, e.g. https://fidelia-api-xxxx.onrender.com
 #   Firebase App Distribution (optional, for the field pilot):
 #   Secrets  FIREBASE_APP_ID, FIREBASE_SERVICE_ACCOUNT_JSON
@@ -33,6 +34,7 @@ env:
   # default on purpose: Render names are global, and a guessed address can
   # belong to someone else's service.
   # The old variable names still work until the repository variable is renamed.
+  FIDELIA_AUTH_BASE: ${{ vars.FIDELIA_AUTH_BASE }}
   API_BASE: ${{ vars.FIDELIA_API_BASE || vars.HOSSOUKO_API_BASE || vars.DJASSA_API_BASE }}
   FLUTTER_VERSION: "3.24.2"
 
