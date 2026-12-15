@@ -81,3 +81,16 @@ Nothing is merged, pushed or deployed without the owner's yes.
 ## Left to the builder
 Exact route replacements in the admin screens, the shape of the consent route, migration file names, wording of messages (copied from
 the other apps).
+
+## Added in planning (2026-12-15)
+Plan: `docs/superpowers/plans/2026-12-15-fidelia-on-auth.md`.
+- **The installer web app (`djassa-installer`, used by agents and admins) is in scope.** It signs in with the SMS code, so removing SMS would
+  break it. The "Not goals" line about the admin web app is withdrawn for this app. It signs in with phone, password and, for admins,
+  an authenticator code.
+- **`auth` needs one line of configuration:** product `fidelia` gets `service_staff_roles = [merchant, cashier, agent]`. Fidelia admins are
+  never created by Fidelia; a super admin creates them in `auth`.
+- **Lookups, disabling, role revocation and session revocation by phone move to `auth`'s own admin**, because `auth` gives a product no way to
+  turn a phone into a person id. Fidelia keeps only "enrol a merchant (with a shop)" and "enrol an agent".
+- **The public partner (merchant) request no longer proves the number by SMS code.** The team already phones every applicant before approving.
+- **No courtesy SMS** after enrolment or approval: the person receives the activation code from the team on WhatsApp.
+- **Known limit:** `auth` refuses to enrol, as Fidelia staff, a number that already has an account in another product (`phone_taken`).
