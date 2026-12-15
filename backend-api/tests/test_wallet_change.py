@@ -11,7 +11,6 @@ from sqlalchemy import select, update
 
 from app import models
 from app.core import sso
-from app.core.security import create_access_token
 from app.db import AsyncSessionLocal
 from app.services import admin_alerts, wallet_change
 from tests.test_sso import PHONE, bearer, client, sso_on, token  # noqa: F401  (client and sso_on are fixtures)
@@ -128,8 +127,6 @@ async def test_a_first_wallet_needs_the_code_but_no_delay_and_gets_the_payment_q
 @pytest.mark.asyncio
 async def test_a_request_needs_an_auth_sign_in_with_a_recent_password(client):
     await enrol(client, wallet=WALLET_A)
-    legacy = bearer(create_access_token({"sub": f"tel:{PHONE}", "role": "merchant"}))
-    assert (await request(client, h=legacy)).json()["detail"] == "auth_login_required"
     stale = merchant(auth_time=int(time.time()) - 3600)
     assert (await request(client, h=stale)).json()["detail"] == "step_up_required"
     cashier = bearer(token(role="cashier", roles=["cashier"], app="merchant"))
@@ -183,8 +180,7 @@ async def test_this_wasnt_me_freezes_the_change_and_alerts_the_admins(client):
     v = await enrol(client, wallet=WALLET_A, name="Maquis Alerte")
     cid = (await request(client)).json()["id"]
     _u, code = await send_code(client, cid)
-    legacy = bearer(create_access_token({"sub": f"tel:{PHONE}", "role": "merchant"}))  # even a legacy session may press it
-    r = await client.post("/api/merchant/wallet-change/not-me", headers=legacy)
+    r = await client.post("/api/merchant/wallet-change/not-me", headers=merchant())
     assert r.status_code == 200 and r.json()["status"] == "frozen"
     assert any("Maquis Alerte" in a["message"] and a["priority"] == 5 for a in admin_alerts.SENT)
     frozen_confirm = await client.post("/api/merchant/wallet-change/confirm", json={"code": code}, headers=merchant())
@@ -239,7 +235,7 @@ async def test_the_trail_never_holds_codes_or_full_numbers(client):
 
 
 async def pay(client, pay_code, amount):
-    cust = bearer(create_access_token({"sub": "tel:+2250709090909", "role": "customer"}))
+    cust = platform_auth.headers("customer", "+2250709090909")
     return await client.post("/api/customer/payments", headers=cust, json={
         "pay_code": pay_code, "amount": amount, "wallet_provider": "wave", "payer_msisdn": "+2250712345678", "idempotency_key": uuid.uuid4().hex})
 

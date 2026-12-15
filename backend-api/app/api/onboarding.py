@@ -9,13 +9,12 @@ Two doors to the same room:
   an agent sees their own shops at
       GET  /api/agent/venues
 * **The merchant asks to join** from the Fidelia Pro sign-in screen:
-      POST /api/partner-requests/code   code to their phone
-      POST /api/partner-requests        what the shop is
+      POST /api/partner-requests        what the shop is (no code: an admin calls them back)
   and an admin reviews it, confirming APPROVAL_CHECKS before approving:
       GET  /api/admin/partner-requests
       POST /api/admin/partner-requests/{id}/approve   (same as POST /admin/venues)
       POST /api/admin/partner-requests/{id}/reject
-  The merchant is told by SMS either way, and signs in with the same number.
+  On approval the merchant is created in `auth` and activates the account with the WhatsApp message the Fidelia team sends.
 
 Wave comes after, from Fidelia Pro itself (`app/api/wave.py`): the merchant's
 own account, points only by default.
@@ -30,12 +29,12 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from .. import models
-from ..core import otp, security
-from ..core.phone import mask_phone
+from ..core import security
+from ..core.phone import mask_phone, phone_key
 from ..db import get_db
 from ..rate_limiter import limiter
 from ..services import admin_alerts
-from .auth import check_code, dev_code, link_merchant, phone_or_422, send_code, utcnow
+from .auth import link_merchant, phone_or_422, utcnow
 from .customer import CATEGORIES, new_pay_code, qr_payload
 from .pilot import forget_owner
 from .customer import _venue_out as _public_venue_out
@@ -110,7 +109,7 @@ async def create_venue(db: AsyncSession, payload: VenueIn, now: datetime, enroll
     db.add(venue)
     await db.flush()
     if payload.merchant_phone:
-        await link_merchant(db, phone_or_422(payload.merchant_phone, payload.country_code), venue, now)
+        await link_merchant(db, phone_or_422(payload.merchant_phone, payload.country_code), venue)
     return venue
 
 
@@ -144,13 +143,12 @@ async def agent_my_venues(db: AsyncSession = Depends(get_db), user=Depends(secur
 # --- The merchant asks to join -----------------------------------------------
 
 
-class PartnerCodeIn(BaseModel):
+class PartnerPhoneIn(BaseModel):
     phone: str = Field(min_length=6, max_length=32)
     country_code: str = Field(default="CI", min_length=2, max_length=2)
 
 
-class PartnerRequestIn(PartnerCodeIn):
-    code: str = Field(pattern=r"^\d{6}$")
+class PartnerRequestIn(PartnerPhoneIn):
     contact_name: str = Field(min_length=2, max_length=120)
     shop_name: str = Field(min_length=2, max_length=255)
     category: Category
@@ -192,19 +190,6 @@ def _request_out(r: models.PartnerRequest) -> PartnerRequestOut:
     )
 
 
-@router.post("/partner-requests/code", status_code=202)
-@limiter.limit("5/minute;20/hour")
-async def partner_code(request: Request, payload: PartnerCodeIn, db: AsyncSession = Depends(get_db)):
-    e164 = phone_or_422(payload.phone, payload.country_code)
-    code = await send_code(db, e164, "partner", utcnow())
-    return {
-        "phone_masked": mask_phone(e164),
-        "expires_in": int(otp.CODE_TTL.total_seconds()),
-        "resend_in": int(otp.RESEND_AFTER.total_seconds()),
-        "dev_code": dev_code(code),
-    }
-
-
 @router.post("/partner-requests", status_code=202)
 @limiter.limit("5/minute;20/hour")
 async def file_partner_request(
@@ -212,11 +197,9 @@ async def file_partner_request(
 ):
     e164 = phone_or_422(payload.phone, payload.country_code)
     now = utcnow()
-    await check_code(db, e164, payload.code, "partner", now)
 
-    account = (await db.execute(select(models.User).where(models.User.phone_e164 == e164))).scalar_one_or_none()
-    if account is not None and "merchant" in account.role_set():
-        await db.commit()
+    runs_a_shop = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == phone_key(e164)).limit(1))).first()
+    if runs_a_shop is not None:
         raise HTTPException(status_code=409, detail="Ce numero est deja commercant Fidelia : connectez-vous.")
     pending = (
         await db.execute(
@@ -226,7 +209,6 @@ async def file_partner_request(
         )
     ).scalar_one_or_none()
     if pending is not None:
-        await db.commit()
         raise HTTPException(status_code=409, detail="Votre demande est deja en cours. Nous vous appelons bientot.")
 
     wallet = None
@@ -455,7 +437,7 @@ async def admin_update_venue(
         venue.pay_code = new_pay_code()
     if payload.merchant_phone:
         previous = venue.owner_username
-        await link_merchant(db, phone_or_422(payload.merchant_phone, payload.country_code), venue, utcnow())
+        await link_merchant(db, phone_or_422(payload.merchant_phone, payload.country_code), venue)
         if previous and previous != venue.owner_username:
             await forget_owner(db, venue.id)
     await db.commit()

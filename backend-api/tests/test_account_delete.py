@@ -28,8 +28,6 @@ KEY = "tel:" + E164
 
 @pytest_asyncio.fixture
 async def client(monkeypatch):
-    monkeypatch.setenv("OTP_SENDER", "console")
-    monkeypatch.setenv("OTP_DEV_ECHO", "1")
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
     limiter.enabled = False
     async with engine.begin() as conn:
@@ -41,21 +39,10 @@ async def client(monkeypatch):
     limiter.enabled = True
 
 
-async def _age_codes():
-    from datetime import timedelta
-
-    async with AsyncSessionLocal() as db:
-        for c in (await db.execute(select(models.OtpChallenge))).scalars():
-            c.created_at -= timedelta(seconds=400)
-        await db.commit()
-
-
 async def _sign_in(ac, phone=PHONE, app_name="customer"):
-    await _age_codes()
-    code = (await ac.post("/api/auth/otp/request", json={"phone": phone, "app": app_name})).json()["dev_code"]
-    r = await ac.post("/api/auth/otp/verify", json={"phone": phone, "code": code, "app": app_name})
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
+    """A bearer for `phone` as `auth` issues it: the shop's till number is a cashier, the others are what the app says."""
+    role = "cashier" if phone == "07 00 00 00 03" else app_name
+    return {"Authorization": f"Bearer {platform_auth.login(role, phone).json()['access_token']}"}
 
 
 async def _password(ac, username, password):
@@ -101,13 +88,11 @@ async def test_a_customer_deletes_their_account_and_the_shop_keeps_its_figures(c
     assert r.status_code == 200, r.text
 
     # The person is gone...
-    assert await _count(models.User, models.User.phone_e164 == E164) == 0
     assert await _count(models.LoyaltyEntry, models.LoyaltyEntry.customer_id == KEY) == 0
     assert await _count(models.LoyaltyConsent, models.LoyaltyConsent.customer_id == KEY) == 0
     assert await _count(models.SaleEvent, models.SaleEvent.customer_id == KEY) == 0
     assert await _count(models.CustomerPayment, models.CustomerPayment.customer_id == KEY) == 0
     assert await _count(models.CustomerPayment, models.CustomerPayment.payer_msisdn == E164) == 0
-    assert await _count(models.OtpChallenge, models.OtpChallenge.phone_e164 == E164) == 0
     # ...the shop's records are not.
     assert await _count(models.SaleEvent) == sales_before
     assert await _count(models.CustomerPayment, models.CustomerPayment.customer_id.like("deleted:%")) == 1
@@ -161,7 +146,6 @@ async def test_a_cashier_asks_and_an_admin_deletes(client):
     done = await client.post(f"/api/admin/deletion-requests/{pending[0]['id']}/done", json={"note": "ok"}, headers=admin)
     assert done.status_code == 200, done.text
     assert done.json()["status"] == "done"
-    assert await _count(models.User, models.User.phone_e164 == "+2250700000003") == 0
     cashier_key = "tel:+2250700000003"
     assert await _count(models.VenueStaff, models.VenueStaff.user_key == cashier_key) == 0
     assert await _count(models.SaleEvent, models.SaleEvent.recorded_by == cashier_key) == 0
@@ -176,7 +160,6 @@ async def test_an_owner_is_deleted_only_once_the_shop_is_handed_over(client):
     r = await client.post(f"/api/admin/deletion-requests/{request['id']}/done", json={}, headers=admin)
     assert r.status_code == 409
     assert "commerce" in r.json()["detail"]
-    assert await _count(models.User, models.User.phone_e164 == "+2250700000002") == 1
 
     rejected = await client.post(f"/api/admin/deletion-requests/{request['id']}/reject", json={"note": "doublon"}, headers=admin)
     assert rejected.json()["status"] == "rejected"
@@ -283,7 +266,6 @@ async def test_a_customer_with_no_fidelia_row_deletes_her_data(client):
     async with AsyncSessionLocal() as db:
         db.add(models.LoyaltyConsent(customer_id=KEY, source="app", consent_version="v1", granted_at=datetime(2026, 11, 1)))
         await db.commit()
-    assert await _count(models.User, models.User.phone_e164 == E164) == 0
     r = await client.delete("/api/account", headers=h)
     assert r.status_code == 200 and r.json() == {"deleted": True}
     assert await _count(models.LoyaltyConsent, models.LoyaltyConsent.customer_id == KEY) == 0
@@ -460,36 +442,11 @@ async def test_a_failure_to_queue_never_breaks_the_deletion(client, auth_state, 
     await auth_erase.tell_auth(E164)  # does not raise
 
 
-# --- people who sign in only through auth have no users row: everything still works for them -------------------------------
+# --- people who sign in only through auth have no Fidelia account row: everything still works for them -------------------------------
 
 
 @pytest.mark.asyncio
-async def test_a_sso_only_customer_can_delete_her_account(client, monkeypatch):
-    from app.api import account as account_api
-    from app.core import security
-
-    sso_user = {"username": KEY, "role": "customer", "sso": True, "principal": None, "token": "t"}
-    async with AsyncSessionLocal() as db:
-        row = await account_api._phone_account(db, sso_user)  # opens her row from the verified number
-        await db.commit()
-        assert row.phone_e164 == E164 and row.roles == "customer"
-    async with AsyncSessionLocal() as db:
-        assert (await db.execute(select(func.count()).select_from(models.User).where(models.User.phone_e164 == E164))).scalar() == 1
-        again = await account_api._phone_account(db, sso_user)  # the second time it finds the same row
-        assert again.phone_e164 == E164
-    legacy = {"username": KEY, "role": "customer"}  # a token that is not from auth never opens a row on its own
-    async with AsyncSessionLocal() as db:
-        await db.execute(models.User.__table__.delete())
-        await db.commit()
-    async with AsyncSessionLocal() as db:
-        from fastapi import HTTPException
-
-        with pytest.raises(HTTPException):
-            await account_api._phone_account(db, legacy)
-
-
-@pytest.mark.asyncio
-async def test_the_auth_hook_moves_a_sso_only_customers_data_without_a_users_row(client, monkeypatch):
+async def test_the_auth_hook_moves_a_customers_data_without_any_account_row(client, monkeypatch):
     monkeypatch.setenv("FIDELIA_AUTH_HOOK_KEY", "k" * 32)
     new_e164 = "+2250755555555"
     async with AsyncSessionLocal() as db:

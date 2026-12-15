@@ -680,71 +680,6 @@ class SaleEvent(Base):
     payment = relationship("CustomerPayment")
 
 
-class User(Base):
-    """A person who signs in with a phone number they proved they hold.
-
-    The token subject is `phone_key(phone_e164)` ("tel:+225..."), the same key
-    the counter uses for loyalty (`app/core/phone.py`), so points a customer
-    earned at a counter before installing the app are theirs on first sign-in.
-    One person, one row: a merchant who also shops holds both roles.
-    """
-
-    __tablename__ = "users"
-    id = Column(Integer, primary_key=True, index=True)
-    phone_e164 = Column(String(16), nullable=False, unique=True, index=True)
-    # Comma-separated subset of "customer,merchant,cashier,agent,admin".
-    # "merchant", "agent" and "admin" are granted by an admin (or an agent, for
-    # "merchant" at enrollment); "cashier" by a shop owner. Never by signing in.
-    roles = Column(String(64), nullable=False, default="customer")
-    disabled = Column(Boolean, nullable=False, default=False)
-    created_at = Column(DateTime, nullable=False)
-    last_login_at = Column(DateTime, nullable=True)
-
-    def role_set(self) -> set[str]:
-        return {role for role in (self.roles or "").split(",") if role}
-
-
-class OtpChallenge(Base):
-    """One code sent to one phone. Only an HMAC of the code is stored."""
-
-    __tablename__ = "otp_challenges"
-    __table_args__ = (Index("ix_otp_challenges_phone_created", "phone_e164", "created_at"),)
-    id = Column(Integer, primary_key=True, index=True)
-    phone_e164 = Column(String(16), nullable=False)
-    # "sign_in", "change_number" or "recovery": a code only works for what it
-    # was sent for, so a number-change code can never open a session.
-    purpose = Column(String(16), nullable=False, default="sign_in")
-    code_hash = Column(String(64), nullable=False)
-    attempts = Column(Integer, nullable=False, default=0)
-    expires_at = Column(DateTime, nullable=False)
-    consumed_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, nullable=False)
-
-
-class RefreshToken(Base):
-    """A long-lived, single-use, revocable credential that mints access tokens.
-
-    Only a SHA-256 of the token is stored. Each use rotates it; presenting an
-    already-rotated token means it was copied, and revokes the whole family.
-    """
-
-    __tablename__ = "refresh_tokens"
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
-    token_hash = Column(String(64), nullable=False, unique=True, index=True)
-    # Every token descended from one sign-in shares a family, so theft
-    # detection can revoke that device's session without touching the others.
-    family = Column(String(32), nullable=False, index=True)
-    # The role this session was opened for ("customer" or "merchant").
-    role = Column(String(16), nullable=False)
-    expires_at = Column(DateTime, nullable=False)
-    rotated_at = Column(DateTime, nullable=True)
-    revoked_at = Column(DateTime, nullable=True)
-    created_at = Column(DateTime, nullable=False)
-
-    user = relationship("User")
-
-
 class ClientEvent(Base):
     """An error reported by one of our own apps (mobile or web).
 
@@ -827,28 +762,7 @@ class AccountNumberChange(Base):
     id = Column(Integer, primary_key=True, index=True)
     old_phone_e164 = Column(String(16), nullable=False, index=True)
     new_phone_e164 = Column(String(16), nullable=False, index=True)
-    method = Column(String(16), nullable=False)  # "self_service" | "recovery" | "auth"
-    recovery_request_id = Column(Integer, ForeignKey("recovery_requests.id"), nullable=True)
-    created_at = Column(DateTime, nullable=False)
-
-
-class RecoveryRequest(Base):
-    """Someone lost their number and asks for their account on a new one.
-
-    The new number is proven by SMS code when the request is filed; the claim
-    on the old one is checked by a person (an admin), never automatically.
-    """
-
-    __tablename__ = "recovery_requests"
-    id = Column(Integer, primary_key=True, index=True)
-    old_phone_e164 = Column(String(16), nullable=False, index=True)
-    new_phone_e164 = Column(String(16), nullable=False, index=True)
-    # What the person says to prove it is theirs: shop name, last purchase...
-    details = Column(Text, nullable=False)
-    status = Column(String(16), nullable=False, default="pending", index=True)  # pending | approved | rejected
-    decision_note = Column(String(500), nullable=True)
-    decided_by = Column(String(128), nullable=True)
-    decided_at = Column(DateTime, nullable=True)
+    method = Column(String(16), nullable=False)  # "auth" (older rows: "self_service", "recovery")
     created_at = Column(DateTime, nullable=False)
 
 
@@ -877,8 +791,9 @@ class AccountDeletionRequest(Base):
 class PartnerRequest(Base):
     """A merchant asking to join, from the Fidelia Pro sign-in screen.
 
-    The phone is proven by SMS code when the request is filed, and becomes the
-    merchant's login once an admin approves and the shop is created.
+    The phone is not verified when the request is filed: an admin calls the
+    applicant back, and on approval the merchant is created in `auth` and the
+    shop is linked to the number.
     """
 
     __tablename__ = "partner_requests"

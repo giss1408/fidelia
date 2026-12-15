@@ -20,7 +20,7 @@ COUNTRIES: Dict[str, CountryProfile] = {
         currency="XOF",
         phone_prefixes=("+225",),
         languages=("fr", "dioula"),
-        support_channels=("whatsapp", "sms", "phone"),
+        support_channels=("whatsapp", "phone"),
         payment_providers=("orange_money_ci", "wave_ci", "mtn_momo_ci", "moov_money_ci"),
     ),
     "GH": CountryProfile(
@@ -29,7 +29,7 @@ COUNTRIES: Dict[str, CountryProfile] = {
         currency="GHS",
         phone_prefixes=("+233",),
         languages=("en", "tw", "ee", "ga"),
-        support_channels=("whatsapp", "sms", "phone"),
+        support_channels=("whatsapp", "phone"),
         payment_providers=("mtn_momo_gh", "vodafone_cash_gh", "airteltigo_money_gh"),
     ),
     "NG": CountryProfile(
@@ -38,7 +38,7 @@ COUNTRIES: Dict[str, CountryProfile] = {
         currency="NGN",
         phone_prefixes=("+234",),
         languages=("en", "ha", "yo", "ig"),
-        support_channels=("whatsapp", "sms", "phone"),
+        support_channels=("whatsapp", "phone"),
         payment_providers=("opay_ng", "paga_ng", "moniepoint_ng"),
     ),
     "KE": CountryProfile(
@@ -47,7 +47,7 @@ COUNTRIES: Dict[str, CountryProfile] = {
         currency="KES",
         phone_prefixes=("+254",),
         languages=("en", "sw"),
-        support_channels=("whatsapp", "sms", "phone"),
+        support_channels=("whatsapp", "phone"),
         payment_providers=("mpesa_ke", "airtel_money_ke"),
     ),
 }

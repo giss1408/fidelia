@@ -8,7 +8,7 @@ logger = logging.getLogger("tontine.tasks")
 
 
 async def notify_reminders():
-    # Placeholder: scan open cycles and send reminder (integrate with SMS/Push/email)
+    # Placeholder: scan open cycles and send reminder (integrate with push/email)
     async with AsyncSessionLocal() as session:
         res = await session.execute(select(models.TontineCycle).where(models.TontineCycle.status == "open"))
         cycles = res.scalars().all()

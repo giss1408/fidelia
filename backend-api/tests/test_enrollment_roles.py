@@ -1,7 +1,5 @@
 """Cashiers added by a shop owner, and field agents who enrol shops."""
 
-from datetime import timedelta
-
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
@@ -23,8 +21,6 @@ CASHIER_KEY = "tel:+2250711223344"
 
 @pytest_asyncio.fixture
 async def client(monkeypatch):
-    monkeypatch.setenv("OTP_SENDER", "console")
-    monkeypatch.setenv("OTP_DEV_ECHO", "1")
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
     limiter.enabled = False
     async with engine.begin() as conn:
@@ -36,23 +32,9 @@ async def client(monkeypatch):
     limiter.enabled = True
 
 
-async def _age_codes():
-    async with AsyncSessionLocal() as db:
-        for c in (await db.execute(select(models.OtpChallenge))).scalars():
-            c.created_at -= timedelta(seconds=400)
-        await db.commit()
-
-
-async def _sign_in(ac, phone, app_name):
-    await _age_codes()
-    code = (await ac.post("/api/auth/otp/request", json={"phone": phone, "app": app_name})).json()["dev_code"]
-    return await ac.post("/api/auth/otp/verify", json={"phone": phone, "code": code, "app": app_name})
-
-
-async def _headers(ac, phone, app_name):
-    r = await _sign_in(ac, phone, app_name)
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}, r.json()
+def _as(role, phone):
+    """A bearer for `phone` signed in at `auth` with `role`."""
+    return {"Authorization": f"Bearer {platform_auth.login(role, phone).json()['access_token']}"}
 
 
 async def _admin(ac):
@@ -62,13 +44,12 @@ async def _admin(ac):
 
 @pytest.mark.asyncio
 async def test_owner_adds_a_cashier_who_works_the_till_but_not_the_money(client):
-    owner, _ = await _headers(client, OWNER, "merchant")
+    owner = _as("merchant", OWNER)
     r = await client.post("/api/merchant/staff", json={"phone": CASHIER, "name": "Koffi"}, headers=owner)
     assert r.status_code == 201, r.text
     assert r.json()["phone_masked"] == "07 •• •• 33 44"
 
-    cashier, pair = await _headers(client, CASHIER, "merchant")
-    assert pair["role"] == "cashier"
+    cashier = _as("cashier", CASHIER)
 
     # The till: same shop as the owner.
     shop_qr = (await client.get("/api/merchant/pay-code", headers=owner)).json()["pay_code"]
@@ -97,23 +78,20 @@ async def test_owner_adds_a_cashier_who_works_the_till_but_not_the_money(client)
 
 @pytest.mark.asyncio
 async def test_removing_a_cashier_shuts_them_out_at_once(client):
-    owner, _ = await _headers(client, OWNER, "merchant")
+    owner = _as("merchant", OWNER)
     staff_id = (await client.post("/api/merchant/staff", json={"phone": CASHIER}, headers=owner)).json()["id"]
-    cashier, pair = await _headers(client, CASHIER, "merchant")
+    cashier = _as("cashier", CASHIER)
+    assert (await client.get("/api/merchant/pay-code", headers=cashier)).status_code == 200
 
     assert (await client.delete(f"/api/merchant/staff/{staff_id}", headers=owner)).status_code == 204
     # The access token is still unexpired, but the shop link is gone.
     assert (await client.get("/api/merchant/pay-code", headers=cashier)).status_code == 404
-    assert (await client.post("/api/auth/refresh", json={"refresh_token": pair["refresh_token"]})).status_code == 401
-    assert (await _sign_in(client, CASHIER, "merchant")).status_code == 403
-    # Still a customer.
-    assert (await _sign_in(client, CASHIER, "customer")).status_code == 200
     assert (await client.delete(f"/api/merchant/staff/{staff_id}", headers=owner)).status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_cashier_rules(client):
-    owner, _ = await _headers(client, OWNER, "merchant")
+    owner = _as("merchant", OWNER)
     add = lambda phone, h=owner: client.post("/api/merchant/staff", json={"phone": phone}, headers=h)  # noqa: E731
 
     assert (await add(OWNER)).status_code == 422
@@ -124,7 +102,7 @@ async def test_cashier_rules(client):
     admin = await _admin(client)
     other = {"category": "maquis", "name": "Maquis Autre", "commune": "Abobo", "merchant_phone": "07 55 55 55 55"}
     assert (await client.post("/api/admin/venues", json=other, headers=admin)).status_code == 201
-    other_owner, _ = await _headers(client, "07 55 55 55 55", "merchant")
+    other_owner = _as("merchant", "07 55 55 55 55")
     assert (await add(CASHIER, other_owner)).status_code == 409
     assert (await add(OWNER, other_owner)).status_code == 409
 
@@ -140,15 +118,14 @@ async def test_cashier_rules(client):
 
 
 @pytest.mark.asyncio
-async def test_seeded_cashier_signs_in_to_the_owners_shop(client):
-    _, pair = await _headers(client, SEEDED_CASHIER, "merchant")
-    assert pair["role"] == "cashier"
+async def test_seeded_cashier_works_the_owners_shop(client):
+    owner_qr = (await client.get("/api/merchant/pay-code", headers=_as("merchant", OWNER))).json()["pay_code"]
+    assert (await client.get("/api/merchant/pay-code", headers=_as("cashier", SEEDED_CASHIER))).json()["pay_code"] == owner_qr
 
 
 @pytest.mark.asyncio
 async def test_field_agent_enrols_shops_and_sees_only_theirs(client):
-    agent, pair = await _headers(client, SEEDED_AGENT, "admin")
-    assert pair["role"] == "agent"
+    agent = _as("agent", SEEDED_AGENT)
 
     shop = {"category": "superette", "name": "Superette Agent", "commune": "Cocody"}
     assert (await client.post("/api/admin/venues", json=shop, headers=agent)).status_code == 422  # owner's number needed
@@ -158,30 +135,14 @@ async def test_field_agent_enrols_shops_and_sees_only_theirs(client):
 
     mine = (await client.get("/api/agent/venues", headers=agent)).json()
     assert [v["id"] for v in mine] == [venue_id]
-    # The new owner signs in straight away.
-    assert (await _sign_in(client, "07 77 77 77 77", "merchant")).status_code == 200
+    # The new owner runs it as soon as she has activated her account at `auth`.
+    assert (await client.get("/api/merchant/staff", headers=_as("merchant", "07 77 77 77 77"))).status_code == 200
 
     # Nothing else in the admin.
-    for url in ["/api/admin/venues", "/api/admin/partner-requests", f"/api/admin/venues/{venue_id}", "/api/admin/users?phone=0700000001"]:
+    for url in ["/api/admin/venues", "/api/admin/partner-requests", f"/api/admin/venues/{venue_id}"]:
         assert (await client.get(url, headers=agent)).status_code == 403, url
 
     # Admins see who enrolled it.
     admin = await _admin(client)
     rows = (await client.get("/api/admin/venues?q=Superette Agent", headers=admin)).json()
     assert rows[0]["enrolled_by"] == "+2250700000004"
-
-
-@pytest.mark.asyncio
-async def test_admin_grants_and_removes_the_agent_role(client):
-    admin = await _admin(client)
-    phone = "07 88 88 88 88"
-    assert (await _sign_in(client, phone, "admin")).status_code == 403
-    r = await client.post("/api/admin/users/roles", json={"phone": phone, "role": "agent"}, headers=admin)
-    assert r.status_code == 200 and "agent" in r.json()["roles"]
-    _, pair = await _headers(client, phone, "admin")
-    assert pair["role"] == "agent"
-
-    r = await client.post("/api/admin/users/roles/revoke", json={"phone": phone, "role": "agent"}, headers=admin)
-    assert r.status_code == 200 and "agent" not in r.json()["roles"]
-    assert (await client.post("/api/auth/refresh", json={"refresh_token": pair["refresh_token"]})).status_code == 401
-    assert (await _sign_in(client, phone, "admin")).status_code == 403

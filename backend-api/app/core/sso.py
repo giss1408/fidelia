@@ -30,6 +30,12 @@ def enabled() -> bool:
     return os.getenv("FIDELIA_SSO_ENABLED") == "1" and bool(os.getenv("FIDELIA_SSO_ISSUER")) and bool(os.getenv("FIDELIA_SSO_JWKS_URL"))
 
 
+def check_settings() -> None:
+    """Startup check: Fidelia has no sign-in of its own, so outside the test suite it refuses to run without single sign-on."""
+    if os.getenv("FIDELIA_ENV") != "test" and not enabled():
+        raise RuntimeError("FIDELIA_SSO_ENABLED=1, FIDELIA_SSO_ISSUER and FIDELIA_SSO_JWKS_URL must be set: Fidelia accepts only tokens from the auth service")
+
+
 def _verifier():
     from regisse_kit.sso import SsoVerifier  # imported here: an image without the kit still runs with SSO off
 

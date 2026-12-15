@@ -43,7 +43,7 @@ def token(role: str = "customer", phone: str | None = None, **over) -> str:
     now = int(time.time())
     claims = {
         "iss": ISS, "aud": "fidelia", "sub": str(uuid.uuid5(uuid.NAMESPACE_URL, phone or DEFAULT_PHONE[role])), "ph": f"tel:{phone or DEFAULT_PHONE[role]}",
-        "role": role, "roles": [role], "app": _APP[role], "amr": ["pwd", "totp"] if role == "admin" else ["pwd"], "auth_time": now, "iat": now,
+        "role": role, "roles": [role], "app": _APP.get(role, role), "amr": ["pwd", "totp"] if role == "admin" else ["pwd"], "auth_time": now, "iat": now,
         "exp": now + 3600, "sid": "s-" + (phone or DEFAULT_PHONE[role]), **over,
     }
     return jwt.encode({k: v for k, v in claims.items() if v is not None}, KEY, algorithm="EdDSA", headers={"kid": "k1"})

@@ -1,7 +1,6 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 from app.main import app
-from app.core.security import create_access_token
 from tests import platform_auth
 
 
@@ -30,10 +29,9 @@ async def test_create_and_list_transactions():
         assert isinstance(items, list)
         assert len(items) >= 1
 
-        other_token = create_access_token({"sub": "other-user"})
         other_response = await ac.get(
             "/api/transactions/merchant/1",
-            headers={"Authorization": f"Bearer {other_token}"},
+            headers=platform_auth.headers("merchant", "+2250709090909"),
         )
         assert other_response.status_code == 200
         assert other_response.json() == []

@@ -16,7 +16,6 @@ from sqlalchemy import select
 
 from app import models
 from app.api.layaway import TERMS_VERSION
-from app.core.security import create_access_token
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
@@ -37,7 +36,7 @@ async def client():
 
 
 def _bearer(sub, role):
-    return {"Authorization": f"Bearer {create_access_token({'sub': sub, 'role': role})}"}
+    return platform_auth.headers(role, sub[4:])
 
 
 async def _merchant(ac):

@@ -1,79 +1,47 @@
-import os
-from datetime import datetime, timedelta
-from typing import Optional
+"""Who is calling: only people signed in at the platform `auth` service (`core/sso.py`) get in."""
 
-from passlib.context import CryptContext
-import jwt
-from fastapi import Depends, HTTPException, status
-from fastapi.security import OAuth2PasswordBearer
+import os
+
+from fastapi import Depends, HTTPException, Request, status
 
 from . import sso
 
+# Fidelia's own secret for what it signs itself (the investor-brief cookie, wallet-change codes, statements, sealed secrets). It signs
+# no sign-in token any more.
 SECRET_KEY = os.getenv("FIDELIA_SECRET_KEY")
 if not SECRET_KEY:
     raise RuntimeError("FIDELIA_SECRET_KEY must be set before starting the application")
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 60 * 24
-
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/token")
-# Same scheme, but a missing token is not an error: for the public catalogue.
-oauth2_optional = OAuth2PasswordBearer(tokenUrl="/api/token", auto_error=False)
 
 
-def verify_password(plain_password, hashed_password):
-    return pwd_context.verify(plain_password, hashed_password)
+def _bearer(request: Request) -> str | None:
+    scheme, _, token = request.headers.get("authorization", "").partition(" ")
+    return token.strip() if scheme.lower() == "bearer" and token.strip() else None
 
 
-def get_password_hash(password):
-    return pwd_context.hash(password)
+def oauth2_scheme(request: Request) -> str:
+    token = _bearer(request)
+    if token is None:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Not authenticated", headers={"WWW-Authenticate": "Bearer"})
+    return token
 
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
-    to_encode = data.copy()
-    if expires_delta:
-        expire = datetime.utcnow() + expires_delta
-    else:
-        expire = datetime.utcnow() + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-
-def decode_access_token(token: str):
-    try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        return payload
-    except jwt.PyJWTError:
-        return None
+def oauth2_optional(request: Request) -> str | None:
+    """Same, but a missing token is not an error: for the public catalogue."""
+    return _bearer(request)
 
 
 def identity_from_token(token: str) -> dict | None:
-    """{"username", "role"} for a fidelia or platform `auth` token, or None. Never raises on a bad token."""
-    payload = decode_access_token(token)
-    if payload is not None:
-        subject = payload.get("sub")
-        if not subject or not isinstance(subject, str):
-            return None
-        return {"username": subject, "role": payload.get("role", "merchant")}
+    """{"username", "role", ...} for a token from `auth`, or None. Never raises on a bad token."""
     return sso.user_from_token(token)
 
 
 async def get_current_user(token: str = Depends(oauth2_scheme)):
-    payload = decode_access_token(token)
-    if payload is None:
-        # Not one of fidelia's own tokens: a platform `auth` token is accepted when SSO is switched on (core/sso.py).
-        sso_user = sso.user_from_token(token)
-        if sso_user is not None:
-            return sso_user
-    subject = payload.get("sub") if payload else None
-    if not subject or not isinstance(subject, str):
+    user = identity_from_token(token)
+    if user is None:
+        # Single sign-on off, a token for another product, a role Fidelia does not know, the temporary-password mark, an expired
+        # token: all the same answer, and never an open route.
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials")
-    if "role" not in payload and os.getenv("FIDELIA_REJECT_ROLELESS") == "1":
-        # A token without a role used to be a merchant token. After the SSO cutover nothing legitimate lacks a role.
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid authentication credentials")
-    # Tokens issued before roles existed carry none; they were merchant tokens.
-    return {"username": subject, "role": payload.get("role", "merchant")}
+    return user
 
 
 async def get_optional_user(token: str | None = Depends(oauth2_optional)):
@@ -106,13 +74,11 @@ def require_role(*roles: str):
 
 
 def require_step_up(max_age_seconds: int = 300):
-    """Route dependency for sensitive actions (wallet, staff, exports, role changes). For `auth` sign-ins only: the user must have
+    """Route dependency for sensitive actions (wallet, staff, exports, role changes). The user must have
     re-proved a factor within `max_age_seconds` (password for shop staff, authenticator code for admins: `POST /v1/step-up` at
-    auth gives a fresh token) AND the session must still be alive at auth. fidelia's own legacy tokens are unchanged."""
+    auth gives a fresh token) AND the session must still be alive at auth."""
 
     async def checker(user=Depends(get_current_user)):
-        if not user.get("sso"):
-            return user
         from regisse_kit.sso import SsoError
 
         try:

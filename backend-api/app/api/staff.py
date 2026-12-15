@@ -25,8 +25,7 @@ from ..core import auth_client
 from ..core.phone import mask_phone, phone_key
 from ..core.security import require_role, step_up
 from ..db import get_db
-from ..services.account_move import revoke_role_sessions
-from .auth import enrol_in_auth, ensure_role, phone_or_422, utcnow
+from .auth import enrol_in_auth, phone_or_422, utcnow
 from .payment_requests import _my_venue
 
 router = APIRouter()
@@ -101,7 +100,6 @@ async def add_staff(payload: StaffIn, db: AsyncSession = Depends(get_db), user=D
     # `auth` creates her first (or gives an existing account the role); nothing is stored here if it says no.
     auth_user_id = await enrol_in_auth(e164, name or "Caissier Fidelia", "cashier")
     try:
-        await ensure_role(db, e164, "cashier", now)
         row = models.VenueStaff(
             venue_id=venue.id, user_key=key, name=name, role="cashier", added_by=user["username"], created_at=now,
             auth_user_id=auth_user_id,
@@ -132,11 +130,6 @@ async def remove_staff(staff_id: int, db: AsyncSession = Depends(get_db), user=D
         raise HTTPException(status_code=404, detail="Membre de l'equipe introuvable")
     now = utcnow()
     row.removed_at, row.removed_by = now, user["username"]
-    e164 = row.user_key[4:] if row.user_key.startswith("tel:") else row.user_key
-    account = (await db.execute(select(models.User).where(models.User.phone_e164 == e164))).scalar_one_or_none()
-    if account is not None:
-        account.roles = ",".join(sorted(account.role_set() - {"cashier"})) or "customer"
-        await revoke_role_sessions(db, account.id, "cashier", now)
     await db.commit()
     if row.auth_user_id:
         # The shop link is checked on every request, so she is already out; this takes the role away at `auth` too.

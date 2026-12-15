@@ -34,17 +34,9 @@ router = APIRouter()
 Provider = Literal["wave", "orange", "mtn", "moov"]
 
 
-async def sso_only(user=Depends(require_role("merchant"))):
-    """The password re-entry (merchants) and the authenticator code (admins) live at the auth service: legacy sessions cannot do it."""
-    if not user.get("sso"):
-        raise HTTPException(status_code=403, detail="auth_login_required")
-    return user
-
-
-async def admin_sso_only(user=Depends(require_role("admin"))):
-    if not user.get("sso"):
-        raise HTTPException(status_code=403, detail="auth_login_required")
-    return user
+# The password re-entry (merchants) and the authenticator code (admins) live at the auth service; `step_up` checks them.
+sso_only = require_role("merchant")
+admin_sso_only = require_role("admin")
 
 
 class RequestIn(BaseModel):

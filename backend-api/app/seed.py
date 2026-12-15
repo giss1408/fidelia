@@ -109,21 +109,13 @@ async def _backfill_pay_codes(db) -> None:
     ).scalar_one_or_none()
     if baobab is not None:
         baobab.owner_username = phone_key(DEV_DEMO_PHONE)
-    # Phone sign-in for the merchant app: 07 00 00 00 02 runs the second
-    # sample maquis. Locally the code comes back in the API response
-    # (OTP_DEV_ECHO=1), so the app can be driven without a SIM.
+    # 07 00 00 00 02 runs the second sample maquis (who may sign in as it is decided at `auth`, not here).
     tantie = (
         await db.execute(select(models.Venue).where(models.Venue.name == _MAQUIS[1][0], models.Venue.owner_username.is_(None)))
     ).scalar_one_or_none()
     if tantie is not None:
         tantie.owner_username = phone_key(DEV_MERCHANT_PHONE)
-        if (await db.execute(select(models.User).where(models.User.phone_e164 == DEV_MERCHANT_PHONE))).scalar_one_or_none() is None:
-            db.add(models.User(phone_e164=DEV_MERCHANT_PHONE, roles="merchant", disabled=False,
-                               created_at=datetime.now(timezone.utc).replace(tzinfo=None)))
     now = datetime.now(timezone.utc).replace(tzinfo=None)
-    for phone, role in ((DEV_ADMIN_PHONE, "admin"), (DEV_AGENT_PHONE, "agent")):
-        if (await db.execute(select(models.User).where(models.User.phone_e164 == phone))).scalar_one_or_none() is None:
-            db.add(models.User(phone_e164=phone, roles=role, disabled=False, created_at=now))
     # The cashier works at whichever venue the dev merchant runs, also on a
     # database seeded before cashiers existed.
     await db.flush()
@@ -137,8 +129,6 @@ async def _backfill_pay_codes(db) -> None:
     if merchant_venue is not None and has_cashier is None:
         db.add(models.VenueStaff(venue_id=merchant_venue, user_key=cashier_key, name="Caissier (exemple)",
                                  role="cashier", added_by=phone_key(DEV_MERCHANT_PHONE), created_at=now))
-        if (await db.execute(select(models.User).where(models.User.phone_e164 == DEV_CASHIER_PHONE))).scalar_one_or_none() is None:
-            db.add(models.User(phone_e164=DEV_CASHIER_PHONE, roles="cashier", disabled=False, created_at=now))
     await db.commit()
 
 

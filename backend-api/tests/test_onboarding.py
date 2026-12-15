@@ -19,8 +19,6 @@ E164 = "+2250744556677"
 
 @pytest_asyncio.fixture
 async def client(monkeypatch):
-    monkeypatch.setenv("OTP_SENDER", "console")
-    monkeypatch.setenv("OTP_DEV_ECHO", "1")
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
     limiter.enabled = False
     async with engine.begin() as conn:
@@ -37,17 +35,9 @@ async def _admin(ac):
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
-async def _merchant_sign_in(ac, phone=PHONE):
-    code = (await ac.post("/api/auth/otp/request", json={"phone": phone, "app": "merchant"})).json()["dev_code"]
-    return await ac.post("/api/auth/otp/verify", json={"phone": phone, "code": code, "app": "merchant"})
-
-
-async def _age_codes(seconds=61):
-    from datetime import timedelta
-    async with AsyncSessionLocal() as db:
-        for c in (await db.execute(select(models.OtpChallenge))).scalars():
-            c.created_at -= timedelta(seconds=seconds)
-        await db.commit()
+def _merchant(phone=E164):
+    """The merchant's token, as `auth` issues it once she has activated her account."""
+    return platform_auth.headers("merchant", phone)
 
 
 SHOP = {
@@ -57,18 +47,15 @@ SHOP = {
 
 
 @pytest.mark.asyncio
-async def test_agent_enrols_a_shop_in_one_call(client):
+async def test_an_admin_enrols_a_shop_in_one_call(client):
     r = await client.post("/api/admin/venues", json=SHOP, headers=await _admin(client))
     assert r.status_code == 201, r.text
     venue = r.json()
     assert venue["merchant_phone_masked"] == "07 •• •• 66 77"
     assert venue["qr_payload"].startswith("fidelia://pay/")
 
-    # The merchant signs in with that number and runs that shop.
-    signed = await _merchant_sign_in(client)
-    assert signed.status_code == 200, signed.text
-    h = {"Authorization": f"Bearer {signed.json()['access_token']}"}
-    assert (await client.get("/api/merchant/pay-code", headers=h)).json()["pay_code"] == venue["pay_code"]
+    # The merchant signs in at `auth` with that number and runs that shop.
+    assert (await client.get("/api/merchant/pay-code", headers=_merchant())).json()["pay_code"] == venue["pay_code"]
 
     # And customers find it.
     async with AsyncSessionLocal() as db:
@@ -99,8 +86,7 @@ async def test_only_admins_create_shops(client):
 
 
 async def _file_request(ac, **extra):
-    code = (await ac.post("/api/partner-requests/code", json={"phone": PHONE})).json()["dev_code"]
-    body = {"phone": PHONE, "code": code, "contact_name": "Awa Kone", "shop_name": "Chez Awa",
+    body = {"phone": PHONE, "contact_name": "Awa Kone", "shop_name": "Chez Awa",
             "category": "maquis", "commune": "Abobo", "wallet_provider": "wave", **extra}
     return await ac.post("/api/partner-requests", json=body)
 
@@ -109,9 +95,8 @@ async def _file_request(ac, **extra):
 async def test_merchant_asks_to_join_and_an_admin_approves(client):
     r = await _file_request(client)
     assert r.status_code == 202, r.text
-    # Not a merchant until approved.
-    await _age_codes()
-    assert (await _merchant_sign_in(client)).status_code == 403
+    # Not a shop owner until approved.
+    assert (await client.get("/api/merchant/pay-code", headers=_merchant())).status_code == 404
 
     admin = await _admin(client)
     pending = (await client.get("/api/admin/partner-requests", headers=admin)).json()
@@ -135,21 +120,15 @@ async def test_merchant_asks_to_join_and_an_admin_approves(client):
     assert venue["name"] == "Maquis Chez Awa"
     assert venue["pay_code"]
 
-    await _age_codes(400)
-    signed = await _merchant_sign_in(client)
-    assert signed.status_code == 200
+    assert (await client.get("/api/merchant/pay-code", headers=_merchant())).json()["pay_code"] == venue["pay_code"]
     assert (await client.post(f"/api/admin/partner-requests/{request['id']}/approve", json={}, headers=admin)).status_code == 409
 
 
 @pytest.mark.asyncio
-async def test_partner_request_needs_the_code_and_only_one_at_a_time(client):
-    body = {"phone": PHONE, "code": "000000", "contact_name": "Awa", "shop_name": "Chez Awa",
-            "category": "maquis", "commune": "Abobo"}
-    assert (await client.post("/api/partner-requests", json=body)).status_code == 401
-
+async def test_a_partner_request_needs_no_code_and_only_one_at_a_time(client):
     assert (await _file_request(client)).status_code == 202
-    await _age_codes()
     assert (await _file_request(client)).status_code == 409
+    assert (await client.post("/api/partner-requests/code", json={"phone": PHONE})).status_code in (404, 405)
 
 
 @pytest.mark.asyncio

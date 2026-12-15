@@ -84,14 +84,6 @@ async def _fresh_database():
     await seed_sample_data()
 
 
-async def _age_codes(seconds):
-    async with AsyncSessionLocal() as db:
-        for c in (await db.execute(select(models.OtpChallenge))).scalars():
-            c.created_at -= timedelta(seconds=seconds)
-            c.expires_at -= timedelta(seconds=seconds)
-        await db.commit()
-
-
 async def _demo_venue():
     async with AsyncSessionLocal() as db:
         return (
@@ -106,9 +98,6 @@ async def _layaway_sales():
 
 @pytest.fixture
 def world(monkeypatch):
-    # Codes come back in the response instead of by SMS.
-    monkeypatch.setenv("OTP_SENDER", "console")
-    monkeypatch.setenv("OTP_DEV_ECHO", "1")
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
     limiter.enabled = False
     runner = asyncio.Runner()
@@ -150,10 +139,8 @@ def customer_signs_in(world, phone):
 
 @given(parsers.parse('{name} asks to join Fidelia for her {category} "{shop}" with the number "{phone}"'))
 def asks_to_join(world, name, category, shop, phone):
-    code = world.call("POST", "/api/partner-requests/code", json={"phone": phone})
-    assert code.status_code == 202, code.text
     body = {
-        "phone": phone, "code": code.json()["dev_code"], "contact_name": name, "shop_name": shop,
+        "phone": phone, "contact_name": name, "shop_name": shop,
         "category": category, "commune": "Abobo", "wallet_provider": "wave",
     }
     r = world.call("POST", "/api/partner-requests", json=body)

@@ -4,8 +4,8 @@ What identifies the person is erased; what is the merchants' business record
 stays, under a random key that names nobody:
 
 * erased: points and the loyalty consent, the identity profile, consents,
-  support requests, sign-in codes, recovery and number-change history,
-  sessions, and the account itself;
+  support requests and number-change history (her sign-in account is erased
+  at `auth`, told once this has been done);
 * kept anonymous: payments, sales, closed layaway plans and tontine records,
   re-keyed to `deleted:<random>` (payer numbers blanked), so a shop's history
   and totals do not change.
@@ -124,21 +124,11 @@ async def delete_account(
         update(models.CustomerPayment).where(models.CustomerPayment.customer_id == tombstone).values(payer_msisdn="")
     )
 
-    await db.execute(delete(models.OtpChallenge).where(models.OtpChallenge.phone_e164 == e164))
-    await db.execute(
-        delete(models.RecoveryRequest).where(
-            or_(models.RecoveryRequest.old_phone_e164 == e164, models.RecoveryRequest.new_phone_e164 == e164)
-        )
-    )
     await db.execute(
         delete(models.AccountNumberChange).where(
             or_(models.AccountNumberChange.old_phone_e164 == e164, models.AccountNumberChange.new_phone_e164 == e164)
         )
     )
-    # Until the legacy sign-in is removed there may be a row of the old kind: it goes with her.
-    legacy = select(models.User.id).where(models.User.phone_e164 == e164)
-    await db.execute(delete(models.RefreshToken).where(models.RefreshToken.user_id.in_(legacy)))
-    await db.execute(delete(models.User).where(models.User.phone_e164 == e164))
 
 
 def unclassified() -> list[tuple[str, str]]:

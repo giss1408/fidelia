@@ -4,8 +4,7 @@ the request really came through Cloudflare.
 **Which address a request counts against** (rate limits, the investor brief's
 log line). Never the first `X-Forwarded-For` entry: the caller writes that
 one, and uvicorn's `--forwarded-allow-ips '*'` trusts it, so a fresh made-up
-address per request would mean a fresh rate limit per request, and unlimited
-sign-in SMS. Instead:
+address per request would mean a fresh rate limit per request. Instead:
 
 * With `CLOUDFLARE_ORIGIN_SECRET` set and the request carrying it:
   `CF-Connecting-IP`, which Cloudflare sets itself and overwrites if a caller

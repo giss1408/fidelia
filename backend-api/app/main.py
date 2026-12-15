@@ -1,6 +1,5 @@
 from fastapi import FastAPI, Request
 from .api import payments, auth, transactions, export, tontine, webhooks, config, support, identity
-from .api import orange_sms
 from .api import app_config as app_config_api
 from .core import app_config
 from .api import customer, payment_requests, deals, billing, sales, statements, counter_loyalty, venue_location, wave, client_events, account, onboarding, media, usage_events, staff, layaway, investor_brief, pilot, wallet_change
@@ -13,7 +12,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.middleware.base import BaseHTTPMiddleware
 from .edge import OriginGate, check_settings as check_edge_settings
 from .rate_limiter import limiter
-from .services import otp_sender
+from .core import sso
 from .observability import metrics_authorized, observe_request, setup_logging
 import os
 
@@ -56,18 +55,13 @@ app = FastAPI(title="fidelia API", middleware=middleware)
 
 @app.on_event("startup")
 async def startup():
-    # A bad TEST_OTP_NUMBERS (or one set in production) stops the start here
-    # rather than failing every sign-in.
-    auth.test_numbers()
+    # Fidelia signs nobody in itself: without single sign-on (core/sso.py) every route would refuse everyone, so it does not start.
+    sso.check_settings()
     # Production without the Cloudflare origin secret or shared rate-limit
     # counters does not start (app/edge.py).
     check_edge_settings()
     # A mistyped minimum build or feature switch stops the start (app/core/app_config.py).
     app_config.check_settings()
-    # A missing or invalid SMS provider setting stops the start, rather than
-    # failing every sign-in (app/services/otp_sender.py).
-    otp_sender.get_sender()
-    orange_sms.check_settings()
     # Production schemas come from Alembic migrations. The local SQLite dev
     # database is created and seeded here so the apps work out of the box;
     # seeding_enabled() is off for any non-SQLite database unless asked for.
@@ -143,7 +137,6 @@ app.include_router(wave.public_router)
 app.include_router(investor_brief.router)
 app.include_router(statements.router, prefix="/api")
 app.include_router(webhooks.router)
-app.include_router(orange_sms.router)
 app.include_router(config.router, prefix="/api")
 app.include_router(app_config_api.router, prefix="/api")
 app.include_router(support.router, prefix="/api")

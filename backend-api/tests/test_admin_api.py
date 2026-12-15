@@ -1,4 +1,4 @@
-"""What the fidelia-installer screen relies on: admin phone sign-in, shops, users."""
+"""What the fidelia-installer screen relies on: shops and their wallets, as an admin signed in at `auth`."""
 
 import pytest
 import pytest_asyncio
@@ -9,13 +9,12 @@ from app import models
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
-from app.seed import DEV_ADMIN_PHONE, seed_sample_data
+from app.seed import seed_sample_data
+from tests import platform_auth
 
 
 @pytest_asyncio.fixture
 async def client(monkeypatch):
-    monkeypatch.setenv("OTP_SENDER", "console")
-    monkeypatch.setenv("OTP_DEV_ECHO", "1")
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
     limiter.enabled = False
     async with engine.begin() as conn:
@@ -27,23 +26,8 @@ async def client(monkeypatch):
     limiter.enabled = True
 
 
-async def _phone_session(ac, phone, app_name):
-    code = (await ac.post("/api/auth/otp/request", json={"phone": phone, "app": app_name})).json()["dev_code"]
-    return await ac.post("/api/auth/otp/verify", json={"phone": phone, "code": code, "app": app_name})
-
-
 async def _admin(ac):
-    r = await _phone_session(ac, DEV_ADMIN_PHONE, "admin")
-    assert r.status_code == 200, r.text
-    return {"Authorization": f"Bearer {r.json()['access_token']}"}
-
-
-@pytest.mark.asyncio
-async def test_admin_signs_in_by_phone_and_others_cannot(client):
-    assert (await _phone_session(client, DEV_ADMIN_PHONE, "admin")).json()["role"] == "admin"
-    r = await _phone_session(client, "07 12 34 56 78", "admin")
-    assert r.status_code == 403
-    assert "administration" in r.json()["detail"]
+    return platform_auth.headers("admin")
 
 
 @pytest.mark.asyncio
@@ -76,43 +60,3 @@ async def test_adding_a_wallet_issues_the_payment_qr(client):
     r = await client.patch(f"/api/admin/venues/{venue['id']}", json={"payout_provider": "orange", "payout_account": "07 01 01 01 01"}, headers=admin)
     assert r.json()["pay_code"]
     assert r.json()["payout_account"] == "+2250701010101"
-
-
-@pytest.mark.asyncio
-async def test_find_suspend_and_restore_a_user(client):
-    admin = await _admin(client)
-    merchant = (await _phone_session(client, "07 00 00 00 02", "merchant")).json()
-
-    user = (await client.get("/api/admin/users", params={"phone": "07 00 00 00 02"}, headers=admin)).json()
-    assert user["roles"] == ["merchant"]
-    assert user["venues_owned"] == ["Chez Tantie Awa (exemple)"]
-    assert user["active_sessions"] == 1
-
-    r = await client.post("/api/admin/users/disable", json={"phone": "07 00 00 00 02", "disabled": True}, headers=admin)
-    assert r.json()["disabled"] is True
-    assert r.json()["active_sessions"] == 0
-    assert (await client.post("/api/auth/refresh", json={"refresh_token": merchant["refresh_token"]})).status_code == 401
-
-    r = await client.post("/api/admin/users/disable", json={"phone": "07 00 00 00 02", "disabled": False}, headers=admin)
-    assert r.json()["disabled"] is False
-
-
-@pytest.mark.asyncio
-async def test_revoking_merchant_access(client):
-    admin = await _admin(client)
-    r = await client.post("/api/admin/users/roles/revoke", json={"phone": "07 00 00 00 02", "role": "merchant"}, headers=admin)
-    assert r.json()["roles"] == ["customer"]
-    assert (await _phone_session(client, "07 00 00 00 02", "merchant")).status_code == 403
-
-
-@pytest.mark.asyncio
-async def test_an_admin_cannot_lock_themselves_out(client):
-    admin = await _admin(client)
-    assert (await client.post("/api/admin/users/disable", json={"phone": DEV_ADMIN_PHONE, "disabled": True}, headers=admin)).status_code == 422
-    assert (await client.post("/api/admin/users/roles/revoke", json={"phone": DEV_ADMIN_PHONE, "role": "admin"}, headers=admin)).status_code == 422
-
-
-@pytest.mark.asyncio
-async def test_unknown_number_is_404(client):
-    admin = await _admin(client)
-    assert (await client.get("/api/admin/users", params={"phone": "07 98 98 98 98"}, headers=admin)).status_code == 404
