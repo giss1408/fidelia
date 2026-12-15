@@ -12,6 +12,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
 from app.services import push
+from tests import platform_auth
 
 
 @pytest_asyncio.fixture
@@ -29,7 +30,7 @@ async def _fresh_demo_shop():
     age their alerts, so each test starts below the deal limit and outside the
     one-alert-a-day window."""
     async with AsyncSessionLocal() as db:
-        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == "demo"))).scalar_one()
+        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
         await db.execute(
             update(models.Deal)
             .where(models.Deal.venue_id == venue_id)
@@ -57,7 +58,7 @@ def sender(monkeypatch):
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -66,7 +67,7 @@ async def _demo_venue(real: bool) -> models.Venue:
     """The demo merchant's shop, as a real (non-sample) venue when asked:
     sample shops are never announced."""
     async with AsyncSessionLocal() as db:
-        venue = (await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))).scalar_one()
+        venue = (await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
         venue.is_sample = not real
         await db.commit()
         return venue

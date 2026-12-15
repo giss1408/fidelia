@@ -2,6 +2,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from tests import platform_auth
 
 
 @pytest.mark.asyncio
@@ -31,7 +32,7 @@ async def test_graphql_sync_requires_authentication():
 @pytest.mark.asyncio
 async def test_graphql_sync_transaction():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        token_response = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+        token_response = platform_auth.demo_login("demo")
         token = token_response.json()["access_token"]
         response = await ac.post(
             "/graphql",
@@ -43,7 +44,7 @@ async def test_graphql_sync_transaction():
         assert response.status_code == 200
         result = response.json()["data"]["syncTransactions"][0]
         assert result["status"] == "accepted"
-        assert result["transaction"]["userId"] == "demo"
+        assert result["transaction"]["userId"] == platform_auth.IDENTITY["demo"]
 
 
 @pytest.mark.asyncio
@@ -57,7 +58,7 @@ async def test_graphql_my_sales_reads_the_merged_stream():
         from app.seed import seed_sample_data
 
         await seed_sample_data()
-        token = (await ac.post("/api/token", data={"username": "demo", "password": "demo123"})).json()[
+        token = (platform_auth.demo_login("demo")).json()[
             "access_token"
         ]
         headers = {"Authorization": f"Bearer {token}"}

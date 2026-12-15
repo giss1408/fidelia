@@ -21,7 +21,9 @@ from app.seed import seed_sample_data
 
 ISS = "http://auth.test"
 PHONE = "+2250701020304"
-KEY = Ed25519PrivateKey.generate()
+from tests import platform_auth  # noqa: E402
+
+KEY = platform_auth.KEY  # one signing key for the whole suite
 
 
 def _jwks() -> dict:

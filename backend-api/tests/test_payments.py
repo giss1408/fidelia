@@ -1,13 +1,14 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 from app.main import app
+from tests import platform_auth
 
 
 @pytest.mark.asyncio
 async def test_create_payment():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
         # get token
-        token_resp = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+        token_resp = platform_auth.demo_login("demo")
         assert token_resp.status_code == 200
         token = token_resp.json()["access_token"]
 

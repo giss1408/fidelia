@@ -12,6 +12,7 @@ from app.api.client_events import fingerprint, scrub, scrub_tokens
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
+from tests import platform_auth
 
 STACK = "#0      DealsTab.build (package:fidelia_user/features/deals_tab.dart:42:7)\n#1      StatelessElement.build"
 
@@ -40,7 +41,7 @@ def _batch(**overrides):
 
 
 async def _admin(ac):
-    r = await ac.post("/api/token", data={"username": "admin", "password": "admin123"})
+    r = platform_auth.demo_login("admin")
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
@@ -86,7 +87,7 @@ async def test_bounds(client):
 
 @pytest.mark.asyncio
 async def test_only_admin_reads_reports(client):
-    r = await client.post("/api/token", data={"username": "client", "password": "client123"})
+    r = platform_auth.demo_login("client")
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert (await client.get("/api/admin/client-events", headers=h)).status_code == 403
 

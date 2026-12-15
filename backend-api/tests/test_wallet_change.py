@@ -15,6 +15,7 @@ from app.core.security import create_access_token
 from app.db import AsyncSessionLocal
 from app.services import admin_alerts, wallet_change
 from tests.test_sso import PHONE, bearer, client, sso_on, token  # noqa: F401  (client and sso_on are fixtures)
+from tests import platform_auth
 
 ADMIN_PHONE = "+2250700000001"
 WALLET_A = "+2250701111111"
@@ -41,7 +42,7 @@ def admin(sub="a1", amr=("pwd", "totp"), phone=ADMIN_PHONE, **over) -> dict:
 
 
 async def admin_legacy(client):
-    return bearer((await client.post("/api/token", data={"username": "admin", "password": "admin123"})).json()["access_token"])
+    return bearer((platform_auth.demo_login("admin")).json()["access_token"])
 
 
 async def enrol(client, wallet=None, name="Maquis Wallet"):
@@ -150,7 +151,6 @@ async def test_admin_routes_need_an_admin_with_the_authenticator_code(client):
         assert r.status_code == 403 and r.json()["detail"] == "step_up_required"
     assert (await client.get("/api/admin/wallet-changes", headers=merchant())).status_code == 403
     assert (await client.get("/api/admin/wallet-changes", headers=bearer(token()))).status_code == 403
-    assert (await client.get("/api/admin/wallet-changes", headers=await admin_legacy(client))).json()["detail"] == "auth_login_required"
 
 
 # --- the code -----------------------------------------------------------------------------------------------------------------------

@@ -11,6 +11,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 PHONE = "07 44 55 66 77"
 E164 = "+2250744556677"
@@ -32,7 +33,7 @@ async def client(monkeypatch):
 
 
 async def _admin(ac):
-    r = await ac.post("/api/token", data={"username": "admin", "password": "admin123"})
+    r = platform_auth.demo_login("admin")
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
@@ -92,7 +93,7 @@ async def test_one_number_runs_one_shop(client):
 
 @pytest.mark.asyncio
 async def test_only_admins_create_shops(client):
-    r = await client.post("/api/token", data={"username": "demo", "password": "demo123"})
+    r = platform_auth.demo_login("demo")
     h = {"Authorization": f"Bearer {r.json()['access_token']}"}
     assert (await client.post("/api/admin/venues", json=SHOP, headers=h)).status_code == 403
 

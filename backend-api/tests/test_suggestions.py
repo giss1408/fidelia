@@ -11,6 +11,7 @@ from app import models
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 URL = "/api/support/suggestions/whatsapp"
 
@@ -27,7 +28,7 @@ async def client(monkeypatch):
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
@@ -50,11 +51,11 @@ async def test_merchants_always_have_it_free(client):
 @pytest.mark.asyncio
 async def test_customers_unlock_it_at_100_points_without_spending_them(client):
     h = await _auth(client, "client", "client123")
-    await _points("client", 99)
+    await _points(platform_auth.IDENTITY["client"], 99)
     r = (await client.get(URL, headers=h)).json()
     assert r["available"] is False and r["whatsapp_url"] is None and r["points"] == 99
 
-    await _points("client", 1)
+    await _points(platform_auth.IDENTITY["client"], 1)
     r = (await client.get(URL, headers=h)).json()
     assert r["available"] is True and "client" in r["whatsapp_url"]
     # Asking twice spends nothing.

@@ -15,6 +15,7 @@ from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
 from app.services.purge import purge_expired
+from tests import platform_auth
 
 INSTALL = "inst_0123456789abcdef"
 
@@ -44,7 +45,7 @@ def _batch(app_name="user", install_id=INSTALL, events=None):
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200, r.text
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -99,7 +100,7 @@ async def test_merchant_usage_is_tied_to_the_shop_customer_usage_never_is(client
         "retailer", install_id="inst_retailer_00002", events=[{"name": "app_open", "occurred_at": _now()}]))
     merchant_row, customer_row, anonymous_row = await _rows()
     async with AsyncSessionLocal() as db:
-        demo_venue = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == "demo"))).scalar_one()
+        demo_venue = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
     assert merchant_row.venue_id == demo_venue
     assert customer_row.venue_id is None and anonymous_row.venue_id is None
 

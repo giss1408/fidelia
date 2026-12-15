@@ -108,7 +108,7 @@ async def _backfill_pay_codes(db) -> None:
         await db.execute(select(models.Venue).where(models.Venue.name == _MAQUIS[0][0], models.Venue.owner_username.is_(None)))
     ).scalar_one_or_none()
     if baobab is not None:
-        baobab.owner_username = "demo"
+        baobab.owner_username = phone_key(DEV_DEMO_PHONE)
     # Phone sign-in for the merchant app: 07 00 00 00 02 runs the second
     # sample maquis. Locally the code comes back in the API response
     # (OTP_DEV_ECHO=1), so the app can be driven without a SIM.

@@ -19,6 +19,7 @@ from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
 from app.services import account_delete
+from tests import platform_auth
 
 PHONE = "07 12 34 56 78"
 E164 = "+2250712345678"
@@ -58,7 +59,7 @@ async def _sign_in(ac, phone=PHONE, app_name="customer"):
 
 
 async def _password(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
@@ -136,7 +137,7 @@ async def test_an_unfinished_layaway_blocks_deletion(client):
 
         db.add(models.LayawayPlan(
             venue_id=venue.id, customer_id=KEY, item="Radio", price=10000, currency="XOF", status="open",
-            due_by=datetime(2027, 1, 1), terms_version="v", created_by="demo", created_at=datetime(2026, 10, 1),
+            due_by=datetime(2027, 1, 1), terms_version="v", created_by=platform_auth.IDENTITY["demo"], created_at=datetime(2026, 10, 1),
         ))
         await db.commit()
     r = await client.delete("/api/account", headers=customer)

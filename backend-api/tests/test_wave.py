@@ -20,6 +20,7 @@ from app.main import app
 from app.seed import seed_sample_data
 from app.api.customer import utcnow
 from app.services import wave
+from tests import platform_auth
 
 GOOD_KEY = "wave_ci_prod_" + "k" * 40
 SECRET = "wave_ci_WHS_" + "s" * 30
@@ -83,7 +84,7 @@ async def client():
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 

@@ -2,6 +2,7 @@ import pytest
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from tests import platform_auth
 
 
 @pytest.mark.asyncio
@@ -11,7 +12,7 @@ async def test_country_configuration_and_localized_support():
         assert countries.status_code == 200
         assert {country["code"] for country in countries.json()["countries"]} >= {"CI", "GH", "NG", "KE"}
 
-        token_response = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+        token_response = platform_auth.demo_login("demo")
         token = token_response.json()["access_token"]
         response = await ac.post(
             "/api/support/requests",
@@ -31,7 +32,7 @@ async def test_country_configuration_and_localized_support():
 @pytest.mark.asyncio
 async def test_support_rejects_unavailable_language():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        token_response = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+        token_response = platform_auth.demo_login("demo")
         token = token_response.json()["access_token"]
         response = await ac.post(
             "/api/support/requests",
@@ -55,7 +56,7 @@ async def test_support_request_alerts_the_team_without_its_text(monkeypatch):
     monkeypatch.setenv("NTFY_URL", "memory")
     admin_alerts.SENT.clear()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        token = (await ac.post("/api/token", data={"username": "demo", "password": "demo123"})).json()["access_token"]
+        token = (platform_auth.demo_login("demo")).json()["access_token"]
         r = await ac.post(
             "/api/support/requests",
             headers={"Authorization": f"Bearer {token}"},

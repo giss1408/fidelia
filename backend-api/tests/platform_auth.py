@@ -27,6 +27,8 @@ DEFAULT_PHONE = {
     "agent": DEV_AGENT_PHONE,
     "admin": DEV_ADMIN_PHONE,
 }
+# Who they are in the data: the token subject (`owner_username`, `customer_id`, `created_by`...).
+IDENTITY = {name: f"tel:{phone}" for name, (_, phone) in {"demo": ("merchant", DEV_DEMO_PHONE), "client": ("customer", DEV_CLIENT_PHONE), "admin": ("admin", DEV_ADMIN_PHONE)}.items()}
 # What the old demo accounts were called, and who they are now.
 DEMO = {"demo": ("merchant", DEV_DEMO_PHONE), "client": ("customer", DEV_CLIENT_PHONE), "admin": ("admin", DEV_ADMIN_PHONE)}
 _APP = {"customer": "customer", "merchant": "merchant", "cashier": "merchant", "agent": "agent", "admin": "admin"}
@@ -55,6 +57,31 @@ def demo_headers(username: str) -> dict:
     """The bearer for what used to be the `demo`, `client` or `admin` account."""
     role, phone = DEMO[username]
     return headers(role, phone)
+
+
+class _Login:
+    """What signing in used to answer: a status and an access token."""
+
+    status_code = 200
+
+    def __init__(self, access_token: str, role: str):
+        self._body = {"access_token": access_token, "token_type": "bearer", "role": role}
+
+    def json(self) -> dict:
+        return self._body
+
+
+def demo_login(username: str) -> _Login:
+    """Replaces the old `POST /api/token` of the demo accounts (`demo`, `client`, `admin`): same answer shape, a platform token inside."""
+    role, phone = DEMO[username]
+    return _Login(token(role, phone), role)
+
+
+def login(role: str, phone: str) -> _Login:
+    """The answer of a sign-in at `auth` for `phone` with `role`, as the apps receive it (any local or international number format)."""
+    from app.core.phone import normalize_phone
+
+    return _Login(token(role, normalize_phone(phone, "CI")), role)
 
 
 class FakeAuth:

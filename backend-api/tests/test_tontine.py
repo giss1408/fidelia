@@ -1,12 +1,13 @@
 import pytest
 from httpx import ASGITransport, AsyncClient
 from app.main import app
+from tests import platform_auth
 
 
 @pytest.mark.asyncio
 async def test_tontine_flow():
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
-        token_resp = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+        token_resp = platform_auth.demo_login("demo")
         assert token_resp.status_code == 200
         token = token_resp.json()["access_token"]
 
@@ -45,4 +46,4 @@ async def test_tontine_flow():
         # member (resolving the member once crashed the export).
         rows = r5.text.strip().splitlines()
         assert rows[0].startswith("member_id,user_id,amount")
-        assert any(",demo,100" in row for row in rows[1:])
+        assert any(f",{platform_auth.IDENTITY['demo']},100" in row for row in rows[1:])

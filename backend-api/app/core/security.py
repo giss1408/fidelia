@@ -48,6 +48,17 @@ def decode_access_token(token: str):
         return None
 
 
+def identity_from_token(token: str) -> dict | None:
+    """{"username", "role"} for a fidelia or platform `auth` token, or None. Never raises on a bad token."""
+    payload = decode_access_token(token)
+    if payload is not None:
+        subject = payload.get("sub")
+        if not subject or not isinstance(subject, str):
+            return None
+        return {"username": subject, "role": payload.get("role", "merchant")}
+    return sso.user_from_token(token)
+
+
 async def get_current_user(token: str = Depends(oauth2_scheme)):
     payload = decode_access_token(token)
     if payload is None:

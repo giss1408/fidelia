@@ -12,6 +12,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 OWNER = "07 00 00 00 02"  # seeded: runs "Chez Tantie Awa (exemple)"
 SEEDED_CASHIER = "07 00 00 00 03"
@@ -55,7 +56,7 @@ async def _headers(ac, phone, app_name):
 
 
 async def _admin(ac):
-    r = await ac.post("/api/token", data={"username": "admin", "password": "admin123"})
+    r = platform_auth.demo_login("admin")
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 

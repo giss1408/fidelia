@@ -15,6 +15,7 @@ from app.api.export import CUSTOMER_ROWS_SCOPE
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 
 @pytest_asyncio.fixture
@@ -28,7 +29,7 @@ async def client():
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -71,7 +72,7 @@ async def test_consent_is_recorded_for_the_caller_not_a_third_party(client):
         headers=customer,
     )
     assert r.status_code == 201
-    assert r.json()["user_id"] == "client", "consent binds the caller, whatever the body claims"
+    assert r.json()["user_id"] == platform_auth.IDENTITY["client"], "consent binds the caller, whatever the body claims"
 
     # An unknown merchant is a 404, not a 500 from the foreign key.
     unknown = await client.post(
@@ -102,7 +103,7 @@ async def test_the_default_export_identifies_no_customer(client):
     assert r.status_code == 200, r.text
     body = r.text
     assert "amount_total" in body and "distinct_customers" in body
-    assert "client" not in body, "the aggregate export names no customer"
+    assert platform_auth.IDENTITY["client"] not in body, "the aggregate export names no customer"
     assert "customer_id" not in body
     assert "3000" in body
 
@@ -121,7 +122,7 @@ async def test_customer_rows_are_refused_without_that_customers_consent(client):
     merchant_id = await _a_merchant_row()
     async with AsyncSessionLocal() as db:
         venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
         venue.merchant_id = merchant_id
         await db.commit()
@@ -136,7 +137,7 @@ async def test_customer_rows_are_refused_without_that_customers_consent(client):
 
     allowed = await client.get("/api/export/merchant/customers.csv", headers=merchant)
     assert allowed.status_code == 200, allowed.text
-    assert "client" in allowed.text
+    assert platform_auth.IDENTITY["client"] in allowed.text
 
 
 @pytest.mark.asyncio
@@ -148,7 +149,7 @@ async def test_the_wrong_scope_does_not_authorize_the_export(client):
     merchant_id = await _a_merchant_row()
     async with AsyncSessionLocal() as db:
         venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
         venue.merchant_id = merchant_id
         await db.commit()
@@ -170,7 +171,7 @@ async def test_every_export_writes_exactly_one_audit_row(client):
     audits = (await client.get("/api/admin/export-audits", headers=admin)).json()
     assert len(audits) == 1
     a = audits[0]
-    assert a["exported_by"] == "demo" and a["kind"] == "revenue_summary"
+    assert a["exported_by"] == platform_auth.IDENTITY["demo"] and a["kind"] == "revenue_summary"
     assert a["subject_count"] == 0, "an aggregate covers no named subject"
 
     assert (await client.get("/api/export/merchant/revenue.csv", headers=merchant)).status_code == 200

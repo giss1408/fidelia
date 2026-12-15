@@ -20,6 +20,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
 from app.services import statement as statement_service
+from tests import platform_auth
 
 # Long enough to satisfy the minimum period; the fixture's sales all land today.
 PERIOD = {"from": "2026-01-01T00:00:00"}
@@ -36,7 +37,7 @@ async def client():
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -44,7 +45,7 @@ async def _auth(ac, username, password):
 async def _demo_venue_id() -> int:
     async with AsyncSessionLocal() as db:
         venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
         return venue.id
 
@@ -140,7 +141,7 @@ async def test_the_statement_names_no_customer(client):
 
     r = await client.get("/api/merchant/statement", params=PERIOD, headers=merchant)
     assert r.status_code == 200
-    assert "client" not in r.text.replace("fidelia", ""), "no data subject is named"
+    assert platform_auth.IDENTITY["client"] not in r.text.replace("fidelia", ""), "no data subject is named"
     payload = r.json()["payload"]
     assert payload["customers"]["identified"] == 1
     assert payload["customers"]["top_customer_share"] == 1.0
@@ -209,7 +210,7 @@ async def test_every_issued_statement_writes_an_audit_row(client):
     audits = (await client.get("/api/admin/export-audits", headers=admin)).json()
     issued = [a for a in audits if a["kind"] == "revenue_statement"]
     assert len(issued) == 1
-    assert issued[0]["exported_by"] == "demo"
+    assert issued[0]["exported_by"] == platform_auth.IDENTITY["demo"]
     assert issued[0]["subject_count"] == 0, "a statement names nobody"
 
     # Verifying is not a data transfer and writes no audit row.
@@ -254,10 +255,10 @@ async def test_an_admin_can_issue_for_a_venue_on_any_plan_and_it_is_audited(clie
     issued = await client.get(f"/api/admin/venues/{venue_id}/statement", params=PERIOD, headers=admin)
     assert issued.status_code == 200, issued.text
     assert issued.json()["payload"]["turnover"]["total"] == "7000"
-    assert issued.json()["payload"]["issued_to"] == "admin"
+    assert issued.json()["payload"]["issued_to"] == platform_auth.IDENTITY["admin"]
 
     audits = (await client.get("/api/admin/export-audits", headers=admin)).json()
-    assert [a["exported_by"] for a in audits if a["kind"] == "revenue_statement"] == ["admin"]
+    assert [a["exported_by"] for a in audits if a["kind"] == "revenue_statement"] == [platform_auth.IDENTITY["admin"]]
 
     # A merchant cannot use the admin route to read another venue.
     assert (
@@ -344,7 +345,7 @@ async def test_the_bound_is_not_hit_by_a_realistic_pilot_venue(client):
 
     async with AsyncSessionLocal() as db:
         venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
         events = await revenue_service.events_in_window(
             db, venue.id, datetime(2026, 1, 1), datetime(2026, 12, 31), limit=0

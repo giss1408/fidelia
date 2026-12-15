@@ -18,6 +18,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
 from app.services.sale_events import CONFIRMED, DECLARED
+from tests import platform_auth
 
 
 @pytest_asyncio.fixture
@@ -31,7 +32,7 @@ async def client():
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -75,7 +76,7 @@ async def test_a_succeeded_payment_writes_exactly_one_confirmed_event(client):
     event = events[0]
     assert Decimal(event.amount) == 4500
     assert event.status == "recorded"
-    assert event.customer_id == "client"
+    assert event.customer_id == platform_auth.IDENTITY["client"]
     assert event.payment_id is not None
     # The link the merged stream exists to create: one row ties the payment, the
     # venue and the points together.
@@ -105,7 +106,7 @@ async def test_a_declared_sale_cannot_choose_its_own_venue(client):
 
     async with AsyncSessionLocal() as db:
         demo_venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
     assert r.json()["venue_id"] == demo_venue.id
 
@@ -315,7 +316,7 @@ async def test_the_revenue_export_reads_the_merged_stream_and_labels_both_halves
     assert "verified_share" in body
     assert "0.7" in body, "7000 confirmed of 10000 total"
     # Still no customer named in the aggregate form.
-    assert "client" not in body
+    assert platform_auth.IDENTITY["client"] not in body
 
 
 @pytest.mark.asyncio
@@ -334,7 +335,7 @@ async def test_a_cash_sale_never_appears_in_the_per_customer_export(client):
         await db.flush()
         merchant_id = m.id
         venue = (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
         venue.merchant_id = merchant_id
         await db.commit()
@@ -346,7 +347,7 @@ async def test_a_cash_sale_never_appears_in_the_per_customer_export(client):
 
     r = await client.get("/api/export/merchant/customers.csv", headers=merchant)
     assert r.status_code == 200, r.text
-    assert "client" in r.text
+    assert platform_auth.IDENTITY["client"] in r.text
     assert "2000" in r.text
     assert "8888" not in r.text, "an anonymous cash sale has no data subject"
     assert "mobile_money_confirmed" in r.text, "every row states its evidence class"

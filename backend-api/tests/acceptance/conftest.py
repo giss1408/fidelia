@@ -24,6 +24,7 @@ from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 # Statements need a period at least this long; every sale in a scenario lands today.
 STATEMENT_PERIOD = {"from": "2026-01-01T00:00:00"}
@@ -53,7 +54,7 @@ class World:
         return self.response
 
     def password_sign_in(self, username, password):
-        r = self.call("POST", "/api/token", data={"username": username, "password": password})
+        r = platform_auth.demo_login(username)
         assert r.status_code == 200, r.text
         return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -61,13 +62,8 @@ class World:
         return self.password_sign_in("admin", "admin123")
 
     def phone_sign_in(self, phone, app_name):
-        """Phone and SMS code, the way the apps sign in. Returns the response."""
-        self.run(_age_codes(400))  # skip the resend cooldown rather than wait it out
-        code = self.call("POST", "/api/auth/otp/request", json={"phone": phone, "app": app_name})
-        assert code.status_code == 202, code.text
-        return self.call(
-            "POST", "/api/auth/otp/verify", json={"phone": phone, "code": code.json()["dev_code"], "app": app_name}
-        )
+        """What `auth` answers once the person has signed in there: a token for `phone` with the role of the app."""
+        return platform_auth.login(app_name, phone)
 
     def next_key(self, prefix):
         self.sale_key += 1
@@ -99,7 +95,7 @@ async def _age_codes(seconds):
 async def _demo_venue():
     async with AsyncSessionLocal() as db:
         return (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
 
 
@@ -200,7 +196,9 @@ def approval_refused(world):
 
 @then(parsers.parse("{name} cannot sign in to Fidelia Pro yet"))
 def cannot_sign_in(world, name):
-    assert world.phone_sign_in(world.applicant["phone"], "merchant").status_code == 403
+    # she has no shop yet: a merchant token for her number reaches nothing
+    token = world.phone_sign_in(world.applicant["phone"], "merchant").json()["access_token"]
+    assert world.call("GET", "/api/merchant/staff", headers={"Authorization": f"Bearer {token}"}).status_code == 404
 
 
 @then(parsers.parse("{name} can sign in to Fidelia Pro"))
@@ -507,8 +505,9 @@ def statement_turnover(world, amount):
 
 @then("the statement names no customer")
 def statement_names_nobody(world):
-    text = str(world.statement["payload"])
-    assert "+225" not in text and "tel:" not in text and "client" not in text
+    # The statement carries its own issuer (the merchant's number key) and nobody else's.
+    text = str(world.statement["payload"]).replace(platform_auth.IDENTITY["demo"], "")
+    assert "+225" not in text and "tel:" not in text and platform_auth.IDENTITY["client"] not in text
 
 
 def _verify(world, payload):

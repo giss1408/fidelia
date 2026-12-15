@@ -20,6 +20,7 @@ from app.main import app
 from app.seed import seed_sample_data
 
 from app.services import media_processing
+from tests import platform_auth
 
 try:
     FFMPEG = media_processing.ffmpeg_binary()
@@ -47,7 +48,7 @@ async def client():
 
 
 async def _auth(ac, username, password):
-    r = await ac.post("/api/token", data={"username": username, "password": password})
+    r = platform_auth.demo_login(username)
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
 
@@ -109,7 +110,7 @@ async def test_customers_see_ready_media_on_the_shop_page(client):
     customer = await _auth(client, "client", "client123")
     await _upload(client, merchant, _photo(800, 600), "a.png", "image/jpeg")
     async with AsyncSessionLocal() as db:
-        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == "demo"))).scalar_one()
+        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
     detail = (await client.get(f"/api/venues/{venue_id}", headers=customer)).json()
     assert len(detail["media"]) == 1
     assert detail["media"][0]["thumb_url"].endswith("thumb.webp")
@@ -252,9 +253,9 @@ async def test_a_conversion_cut_off_by_a_restart_is_reported(client):
 
     merchant = await _auth(client, "demo", "demo123")
     async with AsyncSessionLocal() as db:
-        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == "demo"))).scalar_one()
+        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
         db.add(models.VenueMedia(venue_id=venue_id, kind="video", status="processing", position=1,
-                                 uploaded_by="demo", created_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=2)))
+                                 uploaded_by=platform_auth.IDENTITY["demo"], created_at=datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(hours=2)))
         await db.commit()
     media = (await client.get("/api/merchant/media", headers=merchant)).json()[0]
     assert media["status"] == "failed"
@@ -268,7 +269,7 @@ async def test_lists_carry_the_first_photo_as_a_small_cover(client):
     first = (await _upload(client, merchant, _photo(800, 600, gps=False), "a.jpg", "image/jpeg")).json()
     second = (await _upload(client, merchant, _photo(800, 600, gps=False), "b.jpg", "image/jpeg")).json()
     async with AsyncSessionLocal() as db:
-        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == "demo"))).scalar_one()
+        venue_id = (await db.execute(select(models.Venue.id).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))).scalar_one()
 
     listed = {v["id"]: v for v in (await client.get("/api/venues", headers=customer)).json()}
     assert listed[venue_id]["cover_url"] == first["thumb_url"]

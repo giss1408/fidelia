@@ -20,6 +20,7 @@ from app.core.security import create_access_token
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.seed import seed_sample_data
+from tests import platform_auth
 
 PHONE = "07 12 34 56 78"
 CUSTOMER_KEY = "tel:+2250712345678"
@@ -40,7 +41,7 @@ def _bearer(sub, role):
 
 
 async def _merchant(ac):
-    r = await ac.post("/api/token", data={"username": "demo", "password": "demo123"})
+    r = platform_auth.demo_login("demo")
     assert r.status_code == 200
     return {"Authorization": f"Bearer {r.json()['access_token']}"}
 
@@ -48,7 +49,7 @@ async def _merchant(ac):
 async def _venue():
     async with AsyncSessionLocal() as db:
         return (
-            await db.execute(select(models.Venue).where(models.Venue.owner_username == "demo"))
+            await db.execute(select(models.Venue).where(models.Venue.owner_username == platform_auth.IDENTITY["demo"]))
         ).scalars().first()
 
 
