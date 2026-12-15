@@ -825,7 +825,6 @@ class AccountNumberChange(Base):
 
     __tablename__ = "account_number_changes"
     id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
     old_phone_e164 = Column(String(16), nullable=False, index=True)
     new_phone_e164 = Column(String(16), nullable=False, index=True)
     method = Column(String(16), nullable=False)  # "self_service" | "recovery" | "auth"

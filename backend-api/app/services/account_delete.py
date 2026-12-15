@@ -83,16 +83,16 @@ async def is_shop_staff(db: AsyncSession, key: str) -> bool:
 
 
 async def delete_account(
-    db: AsyncSession, user: models.User, now: datetime, *, staff: bool = False, decided_by: str | None = None
+    db: AsyncSession, phone_e164: str, roles: frozenset[str], now: datetime, *, staff: bool = False, decided_by: str | None = None
 ) -> None:
-    """Erases or anonymizes everything tied to `user`, then the user. The caller commits.
+    """Erases or anonymizes everything tied to the number `phone_e164`. The caller commits. It needs no Fidelia account row: a person who
+    signs in only through `auth` has none, and her data is keyed by her number.
 
-    `staff=False` is the customer's own deletion: refused for anyone with a
-    staff role or a shop. `staff=True` is an admin acting on a deletion
-    request: refused while the person owns a shop; their cashier places end."""
-    e164 = user.phone_e164
+    `roles` are the ones the caller knows she holds (from her token or the request). `staff=False` is the customer's own deletion:
+    refused for anyone with a staff role or a shop. `staff=True` is an admin acting on a deletion request: refused while the person owns
+    a shop; their cashier places end."""
+    e164 = phone_e164
     key = phone_key(e164)
-    roles = user.role_set()
     if not staff and (roles & {"merchant", "admin", "agent", "cashier"} or await is_shop_staff(db, key)):
         raise IsShopStaff()
     if staff:
@@ -130,9 +130,15 @@ async def delete_account(
             or_(models.RecoveryRequest.old_phone_e164 == e164, models.RecoveryRequest.new_phone_e164 == e164)
         )
     )
-    await db.execute(delete(models.AccountNumberChange).where(models.AccountNumberChange.user_id == user.id))
-    await db.execute(delete(models.RefreshToken).where(models.RefreshToken.user_id == user.id))
-    await db.delete(user)
+    await db.execute(
+        delete(models.AccountNumberChange).where(
+            or_(models.AccountNumberChange.old_phone_e164 == e164, models.AccountNumberChange.new_phone_e164 == e164)
+        )
+    )
+    # Until the legacy sign-in is removed there may be a row of the old kind: it goes with her.
+    legacy = select(models.User.id).where(models.User.phone_e164 == e164)
+    await db.execute(delete(models.RefreshToken).where(models.RefreshToken.user_id.in_(legacy)))
+    await db.execute(delete(models.User).where(models.User.phone_e164 == e164))
 
 
 def unclassified() -> list[tuple[str, str]]:

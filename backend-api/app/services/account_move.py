@@ -121,7 +121,7 @@ async def move_account(
     await revoke_all_sessions(db, user.id, now)
     db.add(
         models.AccountNumberChange(
-            user_id=user.id, old_phone_e164=old_e164, new_phone_e164=new_e164,
+            old_phone_e164=old_e164, new_phone_e164=new_e164,
             method=method, recovery_request_id=recovery_request_id, created_at=now,
         )
     )

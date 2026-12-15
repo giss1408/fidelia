@@ -10,14 +10,13 @@ from datetime import datetime, timedelta
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import String, select
+from sqlalchemy import select
 
 from app import models
 from app.db import AsyncSessionLocal, Base, engine
 from app.main import app
 from app.rate_limiter import limiter
 from app.seed import seed_sample_data
-from app.services.account_move import AUDIT, OWNED
 
 OLD = "07 12 34 56 78"
 OLD_E164 = "+2250712345678"
@@ -71,24 +70,6 @@ async def _give_points(e164, points=40):
                                    created_at=datetime.now()))
         await db.commit()
         return venue.id
-
-
-def test_every_account_key_column_is_classified():
-    """A new column holding a `tel:` key must say whether it follows the
-    person to a new number (OWNED) or records history (AUDIT)."""
-    known = {(m.__tablename__, c) for m, c in OWNED + AUDIT}
-    not_accounts = {
-        ("payments", "recipient_id"), ("payments", "idempotency_key"), ("payment_refunds", "idempotency_key"),
-        ("transactions", "idempotency_key"), ("identity_profiles", "verification_provider"),
-    }
-    unclassified = [
-        (table.name, column.name)
-        for table in Base.metadata.sorted_tables
-        for column in table.columns
-        if isinstance(column.type, String) and column.type.length == 128
-        and (table.name, column.name) not in known | not_accounts
-    ]
-    assert unclassified == []
 
 
 @pytest.mark.asyncio

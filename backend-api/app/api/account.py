@@ -181,23 +181,13 @@ async def auth_phone_changed(payload: PhoneChangedIn, request: Request, db: Asyn
         raise HTTPException(status_code=403, detail="forbidden")
     old_e164 = phone_or_422(payload.old_phone, "CI")
     new_e164 = phone_or_422(payload.new_phone, "CI")
-    account = (await db.execute(select(models.User).where(models.User.phone_e164 == old_e164))).scalar_one_or_none()
-    if account is None:
-        # A person who signs in only through auth has no `users` row, but her points, consent and payments are keyed by her number all the
-        # same: they follow. A `users` row on the NEW number is someone else's account: never merged.
-        if (await db.execute(select(models.User.id).where(models.User.phone_e164 == new_e164))).scalar_one_or_none() is not None:
-            if await has_phone_data(db, old_e164):
-                raise HTTPException(status_code=409, detail="number_taken")
-            return {"ok": True, "moved": False}  # nothing left under the old number: already moved (her own row is on the new one)
-        moved = await move_phone_keys(db, old_e164, new_e164)
-        await db.commit()
-        return {"ok": True, "moved": moved > 0}  # idempotent: a second call finds nothing under the old key
-    try:
-        await move_account(db, account, new_e164, method="auth", now=utcnow())
-    except NumberTaken:
-        raise HTTPException(status_code=409, detail="number_taken")
+    # Her points, consent, payments, shops and profile are keyed by her number whether or not she ever had a Fidelia account row, so they
+    # all follow. Idempotent: a second call finds nothing under the old key.
+    moved = await move_phone_keys(db, old_e164, new_e164)
+    if moved:
+        db.add(models.AccountNumberChange(old_phone_e164=old_e164, new_phone_e164=new_e164, method="auth", created_at=utcnow()))
     await db.commit()
-    return {"ok": True, "moved": True}
+    return {"ok": True, "moved": moved > 0}
 
 
 # --- Lost number: reviewed by a person ---------------------------------------
@@ -510,10 +500,9 @@ _DELETE_LAYAWAY = (
 @router.delete("/account")
 async def delete_my_account(db: AsyncSession = Depends(get_db), user=Depends(security.require_role("customer"))):
     """A customer deletes their own account, at once (services/account_delete.py)."""
-    account = await _phone_account(db, user)
-    phone = account.phone_e164
+    phone = user["username"][4:]
     try:
-        await account_delete.delete_account(db, account, utcnow())
+        await account_delete.delete_account(db, phone, frozenset({user["role"]}), utcnow())
     except account_delete.IsShopStaff:
         raise HTTPException(status_code=409, detail=_DELETE_STAFF)
     except account_delete.LayawayInProgress:
@@ -617,24 +606,18 @@ async def complete_deletion_request(
     r = await _pending_deletion(db, request_id)
     if admin["username"] == phone_key(r.phone_e164):
         raise HTTPException(status_code=422, detail="You cannot delete your own account")
-    account = (
-        await db.execute(select(models.User).where(models.User.phone_e164 == r.phone_e164))
-    ).scalar_one_or_none()
     now = utcnow()
-    erased_phone = account.phone_e164 if account is not None else None
-    if account is not None:
-        try:
-            await account_delete.delete_account(db, account, now, staff=True, decided_by=admin["username"])
-        except account_delete.OwnsShop:
-            raise HTTPException(
-                status_code=409, detail="Ce numero possede encore un commerce : fermez-le ou changez son proprietaire d'abord."
-            )
-        except account_delete.LayawayInProgress:
-            raise HTTPException(status_code=409, detail=_DELETE_LAYAWAY)
+    try:
+        await account_delete.delete_account(db, r.phone_e164, frozenset({r.role}), now, staff=True, decided_by=admin["username"])
+    except account_delete.OwnsShop:
+        raise HTTPException(
+            status_code=409, detail="Ce numero possede encore un commerce : fermez-le ou changez son proprietaire d'abord."
+        )
+    except account_delete.LayawayInProgress:
+        raise HTTPException(status_code=409, detail=_DELETE_LAYAWAY)
     r.status, r.decision_note, r.decided_by, r.decided_at = "done", payload.note, admin["username"], now
     await db.commit()
-    if erased_phone:
-        await auth_erase.tell_auth(erased_phone)
+    await auth_erase.tell_auth(r.phone_e164)
     return await _deletion_out(db, r)
 
 

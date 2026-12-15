@@ -274,35 +274,70 @@ async def test_erase_identity_calls_auth_with_the_service_key_and_never_raises(m
     assert "FAILED" in caplog.text and E164 not in caplog.text  # logged for a rerun, without the number
 
 
+# --- accounts that exist only in auth: no Fidelia row needed ----------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_a_customer_with_no_fidelia_row_deletes_her_data(client):
+    h = platform_auth.headers("customer", E164)
+    async with AsyncSessionLocal() as db:
+        db.add(models.LoyaltyConsent(customer_id=KEY, source="app", consent_version="v1", granted_at=datetime(2026, 11, 1)))
+        await db.commit()
+    assert await _count(models.User, models.User.phone_e164 == E164) == 0
+    r = await client.delete("/api/account", headers=h)
+    assert r.status_code == 200 and r.json() == {"deleted": True}
+    assert await _count(models.LoyaltyConsent, models.LoyaltyConsent.customer_id == KEY) == 0
+
+
+@pytest.mark.asyncio
+async def test_a_shop_owner_cannot_delete_through_the_customer_route(client):
+    owner = "+2250700000002"  # runs the seeded shop
+    assert (await client.delete("/api/account", headers=platform_auth.headers("customer", owner))).status_code == 409
+    assert (await client.delete("/api/account", headers=platform_auth.headers("merchant", owner))).status_code == 403
+
+
+@pytest.mark.asyncio
+async def test_an_admin_decision_on_a_deletion_request_anonymizes_without_a_fidelia_row(client):
+    async with AsyncSessionLocal() as db:
+        db.add(models.LoyaltyEntry(customer_id=KEY, venue_id=1, points=5, reason="payment", created_at=datetime(2026, 11, 1)))
+        db.add(models.AccountDeletionRequest(phone_e164=E164, role="customer", status="pending", created_at=datetime(2026, 11, 2)))
+        await db.commit()
+        request_id = (await db.execute(select(models.AccountDeletionRequest.id))).scalars().first()
+    r = await client.post(f"/api/admin/deletion-requests/{request_id}/done", json={"note": "ok"}, headers=platform_auth.headers("admin"))
+    assert r.status_code == 200, r.text
+    assert await _count(models.LoyaltyEntry, models.LoyaltyEntry.customer_id == KEY) == 0
+
+
 # --- the auth service moves a number: fidelia moves its data first ---------------------------------------------------------
 
 
 @pytest.mark.asyncio
-async def test_auth_phone_hook_moves_the_account_and_is_idempotent(client, monkeypatch):
+async def test_auth_phone_hook_moves_her_data_once_and_records_the_move(client, monkeypatch):
     monkeypatch.setenv("FIDELIA_AUTH_HOOK_KEY", "k" * 32)
-    await _sign_in(client)
+    new_e164 = "+2250755555555"
+    async with AsyncSessionLocal() as db:
+        db.add(models.LoyaltyConsent(customer_id=KEY, source="app", consent_version="fidelite-2026-10", granted_at=datetime(2026, 11, 1)))
+        await db.commit()
     key = {"X-Service-Key": "k" * 32}
-    body = {"old_phone": E164, "new_phone": "+2250755555555"}
+    body = {"old_phone": E164, "new_phone": new_e164}
     r = await client.post("/api/internal/phone-changed", json=body, headers=key)
     assert r.status_code == 200 and r.json() == {"ok": True, "moved": True}
     async with AsyncSessionLocal() as db:
-        assert (await db.execute(select(models.User).where(models.User.phone_e164 == "+2250755555555"))).scalar_one_or_none() is not None
-        assert (await db.execute(select(models.AccountNumberChange.method))).scalars().all() == ["auth"]
+        assert (await db.execute(select(models.LoyaltyConsent.customer_id))).scalars().all() == ["tel:" + new_e164]
+        changes = (await db.execute(select(models.AccountNumberChange))).scalars().all()
+        assert [(c.method, c.old_phone_e164, c.new_phone_e164) for c in changes] == [("auth", E164, new_e164)]
     again = await client.post("/api/internal/phone-changed", json=body, headers=key)
     assert again.json() == {"ok": True, "moved": False}
+    assert await _count(models.AccountNumberChange) == 1  # the second call recorded nothing
 
 
 @pytest.mark.asyncio
-async def test_auth_phone_hook_needs_the_key_and_refuses_a_taken_number(client, monkeypatch):
+async def test_auth_phone_hook_needs_the_key(client, monkeypatch):
     body = {"old_phone": E164, "new_phone": "+2250755555555"}
     assert (await client.post("/api/internal/phone-changed", json=body, headers={"X-Service-Key": "k" * 32})).status_code == 403  # off: no key set
     monkeypatch.setenv("FIDELIA_AUTH_HOOK_KEY", "k" * 32)
     assert (await client.post("/api/internal/phone-changed", json=body)).status_code == 403
     assert (await client.post("/api/internal/phone-changed", json=body, headers={"X-Service-Key": "x" * 32})).status_code == 403
-    await _sign_in(client)
-    await _sign_in(client, "07 55 55 55 55")
-    taken = await client.post("/api/internal/phone-changed", json=body, headers={"X-Service-Key": "k" * 32})
-    assert taken.status_code == 409
 
 
 def test_the_hook_is_reachable_without_the_cloudflare_header_but_nothing_else_is():
@@ -465,12 +500,6 @@ async def test_the_auth_hook_moves_a_sso_only_customers_data_without_a_users_row
     async with AsyncSessionLocal() as db:
         keys = (await db.execute(select(models.LoyaltyConsent.customer_id))).scalars().all()
         assert keys == ["tel:" + new_e164]  # the data followed, though she never had a users row
-    # a users row on the NEW number is someone else's account
-    async with AsyncSessionLocal() as db:
-        db.add(models.User(phone_e164="+2250766666666", roles="customer", disabled=False, created_at=datetime(2026, 11, 1)))
-        await db.commit()
-    taken = await client.post("/api/internal/phone-changed", json={"old_phone": new_e164, "new_phone": "+2250766666666"}, headers={"X-Service-Key": "k" * 32})
-    assert taken.status_code == 409
 
 
 def test_the_erase_outbox_is_scheduled_every_ten_minutes_and_the_task_exists():
