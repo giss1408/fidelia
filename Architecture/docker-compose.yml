@@ -10,7 +10,7 @@ networks:
     driver: bridge
   app:
     driver: bridge
-    internal: false   # l'API doit atteindre les services externes (mobile money, SMS)
+    internal: false   # l'API doit atteindre les services externes (mobile money)
   data:
     driver: bridge
     internal: true    # aucune sortie vers internet, aucun accès depuis l'extérieur

@@ -113,8 +113,8 @@ resource "cloudflare_ruleset" "firewall" {
   rules = concat(
     [{
       ref         = "fidelia_webhooks_pass"
-      description = "Provider callbacks (Wave payments, Orange SMS receipts): no challenge, no edge rate limit (protected by their token or signature)"
-      expression  = "(http.host in {${local.api_host_set}} and (starts_with(http.request.uri.path, \"/webhooks/wave/\") or starts_with(http.request.uri.path, \"/webhooks/orange/\") or http.request.uri.path eq \"/api/webhooks/mobile-money\"))"
+      description = "Provider callbacks (Wave payments): no challenge, no edge rate limit (protected by their token or signature)"
+      expression  = "(http.host in {${local.api_host_set}} and (starts_with(http.request.uri.path, \"/webhooks/wave/\") or http.request.uri.path eq \"/api/webhooks/mobile-money\"))"
       action      = "skip"
       action_parameters = {
         ruleset = "current"
@@ -129,28 +129,6 @@ resource "cloudflare_ruleset" "firewall" {
       action      = "block"
     }],
   )
-}
-
-# The Free plan allows one rate-limiting rule, a 10-second period, and counts
-# per IP and Cloudflare data centre.
-resource "cloudflare_ruleset" "rate_limit" {
-  zone_id = var.zone_id
-  name    = "Fidelia rate limits"
-  kind    = "zone"
-  phase   = "http_ratelimit"
-
-  rules = [{
-    ref         = "fidelia_otp_request"
-    description = "Sign-in codes: each one is an SMS paid for"
-    expression  = "(http.host in {${local.api_host_set}} and http.request.uri.path eq \"/api/auth/otp/request\")"
-    action      = "block"
-    ratelimit = {
-      characteristics     = ["cf.colo.id", "ip.src"]
-      period              = 10
-      requests_per_period = var.otp_rate_limit
-      mitigation_timeout  = 10
-    }
-  }]
 }
 
 # --- Media on R2 -----------------------------------------------------------

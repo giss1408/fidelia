@@ -5,7 +5,7 @@ an agent's typo or fraud must not either. The merchant enters the wallet himself
 
   1. REQUEST      the merchant re-enters his password (step-up at auth) -> pending_confirmation. The current wallet keeps working.
   2. CODE         an admin sends a WhatsApp message to the merchant's LOGIN number through a wa.me link (shop, masked new wallet, a
-                  6-digit code), the same relay as sign-in codes.
+                  6-digit code), a person-to-person relay: Fidelia sends no SMS.
   3. CONFIRMATION the merchant types the code -> confirmed_waiting, and a 24 h delay starts (no delay for a FIRST wallet).
   4. ACTIVATION   after the delay the new wallet replaces the old one, applied the next time the shop is used or looked at.
   Exits: "this wasn't me" at any time before activation freezes the change and alerts the admins; an admin can call the merchant

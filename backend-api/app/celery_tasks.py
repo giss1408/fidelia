@@ -93,7 +93,7 @@ def auth_erase_outbox_task():
 
 @celery_app.task(name='maintenance.purge_expired')
 def purge_expired_task():
-    """Delete spent sign-in codes, dead sessions and old app error reports."""
+    """Delete old app error reports and usage events."""
     try:
         result = purge_service.purge_expired_sync()
         logging.getLogger('fidelia.purge').info('purge_expired: %s', result)

@@ -1,8 +1,8 @@
 """Whether a phone number may be tied to sales and points.
 
 Option 1 of docs/Reglementation/ARTCI.md: a customer is recognised by a phone
-number only after agreeing to it, either in the customer app (proved by the
-sign-in code) or at a counter (the merchant asks, the customer says yes, the
+number only after agreeing to it, either in the customer app (recorded once at
+sign-up) or at a counter (the merchant asks, the customer says yes, the
 merchant ticks the box). Until then a sale is recorded, but anonymously: the
 Wave webhook does not attach the sender's number, and a counter sale with a
 number but no consent is refused so the merchant can ask.

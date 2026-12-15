@@ -45,7 +45,7 @@ def bearer(t: str) -> dict:
 @pytest_asyncio.fixture
 async def client(monkeypatch):
     monkeypatch.delenv("FIDELIA_ENV", raising=False)
-    for k in ("FIDELIA_SSO_ENABLED", "FIDELIA_REJECT_ROLELESS", "FIDELIA_SSO_MONEY_FAIL_CLOSED"):
+    for k in ("FIDELIA_SSO_ENABLED", "FIDELIA_SSO_MONEY_FAIL_CLOSED"):
         monkeypatch.delenv(k, raising=False)
     limiter.enabled = False
     async with engine.begin() as conn:

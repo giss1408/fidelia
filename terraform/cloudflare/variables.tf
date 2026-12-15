@@ -62,9 +62,3 @@ variable "origin_secrets" {
     error_message = "origin_secrets needs a value of at least 32 characters for every environment (the API's CLOUDFLARE_ORIGIN_SECRET)."
   }
 }
-
-variable "otp_rate_limit" {
-  description = "Sign-in code requests allowed per IP per 10 seconds at the edge, before the API's own limits."
-  type        = number
-  default     = 5
-}

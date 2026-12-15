@@ -5,6 +5,29 @@ test environment deploys `integration`, production deploys `trunk`. Entries
 are grouped by the day the work landed. The product was called **Djassa**
 until 6 October 2026, then **Hossouko**, and is **Fidelia** since 9 October.
 
+## 2026-12-15
+
+- **Fidelia signs nobody in itself any more.** People sign up and sign in at the platform
+  auth service; Fidelia accepts only its tokens (`FIDELIA_SSO_ENABLED=1`,
+  `FIDELIA_SSO_ISSUER`, `FIDELIA_SSO_JWKS_URL` are required, and the API refuses to
+  start without them outside `FIDELIA_ENV=test`). Removed: the sign-in codes and every
+  SMS provider (Orange, Africa's Talking), `/api/token`, `/api/auth/*` except
+  `/api/auth/me`, refresh tokens, account recovery, the admin lookup/disable/revoke
+  routes, the `users` table and the demo and test accounts. No data was migrated:
+  there was no production.
+- Shop owners, cashiers and agents are created in auth when Fidelia enrols them
+  (`app/core/auth_client.py`, `POST /v1/service/staff`); a number auth already holds
+  for another product is refused (`phone_taken`). Granting `admin` here answers 422
+  `granted_in_auth`.
+- `POST /api/customer/loyalty-consent {"version"}` records the customer's agreement at
+  sign-up. A partner request no longer needs a code.
+- Account deletion and number moves work from the phone key alone (`delete_account`
+  takes the number and roles; `AccountNumberChange` is keyed by phone).
+- Migrations `0031_venue_staff_auth_user`, `0032_number_changes_by_phone`,
+  `0033_drop_legacy_sign_in` (no way back: restore a backup).
+- `scripts/check-no-sms.sh` fails when a tracked file names an SMS provider or a
+  sign-in-code setting again.
+
 ## 2026-10-12
 
 - **Pilot record and scorecard** (`app/api/pilot.py`): `GET/PUT

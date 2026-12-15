@@ -2,8 +2,7 @@
 
 What [PRODUCTION.md § 3](https://github.com/giss1408/fidelia-docs/blob/main/docs/technical/PRODUCTION.md#3-cloudflare-in-front)
 describes, as Terraform: TLS settings, the API hostnames, the origin-secret
-header, cache rules, the webhook skip rule, the `/incoming/` block, the edge
-rate limit on sign-in codes, and the R2 media bucket with its domain and
+header, cache rules, the webhook skip rule, the `/incoming/` block, and the R2 media bucket with its domain and
 lifecycle rule.
 
 All environments on the domain (production, and test if it goes behind

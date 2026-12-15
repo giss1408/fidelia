@@ -105,39 +105,18 @@ services:
       - key: FCM_SERVICE_ACCOUNT_JSON
         sync: false
 
-      # --- Sign-in codes ---------------------------------------------------
-      # Orange's own SMS API first (cheapest, the operator's route); Africa's
-      # Talking sends the code when Orange fails: an empty bundle, an outage,
-      # or the delivery issues Orange notes towards MTN numbers.
-      - key: OTP_SENDER
-        value: orange,africastalking
-      # developer.orange.com → My Apps → the app with the SMS Côte d'Ivoire API.
-      - key: ORANGE_CLIENT_ID
+      # People sign up and sign in at the platform auth service; Fidelia only accepts its tokens and refuses to start without these.
+      - key: FIDELIA_SSO_ENABLED
+        value: "1"
+      - key: FIDELIA_SSO_ISSUER
         sync: false
-      - key: ORANGE_CLIENT_SECRET
+      - key: FIDELIA_SSO_JWKS_URL
         sync: false
-      # Empty until Orange confirms the name by email (5 working days, 15 for
-      # MTN). At most 11 letters or digits, e.g. FIDELIA.
-      - key: ORANGE_SENDER_NAME
+      # How Fidelia enrols shop owners, cashiers and agents at auth (POST /v1/service/staff) and checks a session is still alive.
+      - key: FIDELIA_SSO_AUTH_URL
         sync: false
-      # The secret part of the delivery-receipt URL given to Orange:
-      # https://api.<domain>/webhooks/orange/sms-dr/<this> (app/api/orange_sms.py).
-      # 64 hex characters from `openssl rand -hex 32` (a Render-generated value
-      # can hold "/" and "+", which do not belong in a URL path).
-      - key: ORANGE_DR_TOKEN
+      - key: FIDELIA_SSO_SERVICE_KEY
         sync: false
-      - key: AT_USERNAME
-        sync: false
-      - key: AT_API_KEY
-        sync: false
-      # The approved alphanumeric sender (e.g. FIDELIA); empty until approved.
-      - key: AT_SENDER_ID
-        sync: false
-      # All numbers together, per 24 hours. A few times a normal day: past it
-      # sign-in pauses and OtpDailyBudgetReached fires. Raise it as the pilot
-      # grows, from the sign-in dashboard.
-      - key: OTP_DAILY_SMS_BUDGET
-        value: "300"
 
       # The Fidelia team's WhatsApp for suggestions (merchants always,
       # customers from 100 points). Unset: the menu entry stays hidden.

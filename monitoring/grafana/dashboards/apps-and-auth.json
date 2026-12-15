@@ -17,25 +17,8 @@
       "targets": [
         { "expr": "sum by (app) (increase(fidelia_client_events_total{kind=\"crash\"}[1h]))", "legendFormat": "{{app}}", "refId": "A" }
       ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Sign-in codes: sent vs verified (per hour)",
-      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
-      "targets": [
-        { "expr": "sum(increase(fidelia_auth_events_total{event=\"otp_request\",result=\"sent\"}[1h]))", "legendFormat": "sent", "refId": "A" },
-        { "expr": "sum(increase(fidelia_auth_events_total{event=\"otp_verify\",result=\"ok\"}[1h]))", "legendFormat": "verified", "refId": "B" }
-      ]
-    },
-    {
-      "type": "timeseries",
-      "title": "Sign-in failures by reason (per hour)",
-      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
-      "targets": [
-        { "expr": "sum by (event, result) (increase(fidelia_auth_events_total{result!~\"ok|sent\"}[1h]))", "legendFormat": "{{event}} {{result}}", "refId": "A" }
-      ]
     }
   ],
   "schemaVersion": 36,
-  "title": "Fidelia apps and sign-in"
+  "title": "Fidelia apps"
 }
