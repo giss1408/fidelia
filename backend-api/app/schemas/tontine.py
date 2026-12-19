@@ -31,6 +31,8 @@ class TontineGroupOut(BaseModel):
 
 class JoinRequest(BaseModel):
     user_id: str | None = None
+    # The number the organiser is adding.
+    phone: str | None = Field(default=None, max_length=32)
 
 
 class ContributionCreate(BaseModel):
