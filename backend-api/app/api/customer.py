@@ -696,6 +696,9 @@ async def redeem(payload: RedeemIn, db: AsyncSession = Depends(get_db), user=Dep
         raise HTTPException(status_code=404, detail="reward not found")
 
     customer = user["username"]
+    # Same lock as the counter route (counter_loyalty.py): read the balance and spend it
+    # without another redemption at this venue in between. A no-op on SQLite.
+    await db.execute(select(models.Venue.id).where(models.Venue.id == reward.venue_id).with_for_update())
     balance = await _balance(db, customer, reward.venue_id)
     if balance < reward.cost_points:
         raise HTTPException(
